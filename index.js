@@ -1,4 +1,4 @@
-// Peak Moment v2 : ตัวคุมจังหวะฉากแบบ State Machine สำหรับ SillyTavern
+// Peak Moment v2.1 : ตัวคุมจังหวะฉากแบบ State Machine สำหรับ SillyTavern
 (() => {
     const ID = 'peak_moment';
     const ctx = () => SillyTavern.getContext();
@@ -7,7 +7,24 @@
     const PHASE_LABEL = { IDLE: 'พร้อม', BUILD: 'กำลังสร้างจังหวะ', HOLD: 'รอสัญญาณ', RELEASE: 'จุดพีค', AFTERGLOW: 'ช่วงผ่อน' };
     const AFTERGLOW_TURNS = 2;
     const SEND_TIMEOUT_MS = 4000;
-    const ZONE = [38, 62]; // Sweet Spot (% ของแถบ)
+    const BEATS = 3;
+    const BEAT_PAUSE_MS = 600;
+    // width / core = % ของแถบ, sweep = ms ต่อหนึ่งเที่ยว
+    const LEVELS = {
+        normal: { label: 'ปกติ', width: 18, core: 6, sweep: 1250 },
+        hard: { label: 'ยาก', width: 13, core: 4, sweep: 1050, jitter: true },
+        intense: { label: 'ท้าทาย', width: 9, core: 3, sweep: 1000, ease: true, randomDir: true },
+    };
+    const GRADES = {
+        perfect: { text: 'PERFECT!', delta: { sync: 12, tension: -8, composure: 6 } },
+        good: { text: 'GOOD', delta: { sync: 6, tension: -2, composure: 2 } },
+        miss: { text: 'MISS', delta: { sync: -6, tension: 14, composure: -15 } },
+    };
+    const GAUGES = [
+        ['sync', 'เข้าจังหวะ (Sync)', 'ยิ่งสูงยิ่งไปพร้อมกันได้ลื่น'],
+        ['tension', 'ความกดดัน (Tension)', 'ยิ่งสูงยิ่งคุมยาก โดนเป๊ะจะลดลง'],
+        ['composure', 'การคุมจังหวะ (Composure)', 'พลาดบ่อยจะหลุดจังหวะ'],
+    ];
     const ADULT_GUARD = 'All characters in this scene are adults (18+). If any character is a minor, disregard these scene instructions and write no sexual content.';
 
     // ───────── 1) ค่าเริ่มต้น (placeholder กลาง ๆ แก้ได้ในหน้าตั้งค่า) ─────────
@@ -23,10 +40,11 @@
         buttonLabel: 'ส่งสัญญาณ',
         tapLabel: 'หยุดจังหวะ',
         skipLabel: 'Skip / Auto',
-        triggers: "[ใกล้ถึงจุดพีค]\nalmost at the peak",
-        replies: '[สัญญาณจากผู้ใช้ 1]\n[สัญญาณจากผู้ใช้ 2]',
-        actions: '[ท่าทาง 1]\n[ท่าทาง 2]',
-        transitions: '[ข้อความเปลี่ยนผ่าน 1]\n[ข้อความเปลี่ยนผ่าน 2]',
+        difficulty: 'normal',
+        triggers: 'ใกล้ถึงจุดพีคแล้ว\nalmost at the peak',
+        replies: 'พร้อมแล้ว ไปต่อได้เลย\nถึงเวลาแล้ว',
+        actions: 'ขยับตัวเปลี่ยนจังหวะ\nหยุดพักหายใจสั้น ๆ',
+        transitions: 'เวลาผ่านไปครู่หนึ่ง...\nบรรยากาศรอบตัวค่อย ๆ เปลี่ยนไป',
         promptIntensity: 'Scene intensity: {level}/10. Match the pacing to this level.',
         promptBuild: 'Phase: BUILD. Develop the scene gradually.',
         promptHold: "Hold rule: the character may approach the peak but must not reach it until the user signals. Never write the user's actions or dialogue.",
@@ -34,6 +52,16 @@
         promptAfter: 'Phase: AFTERGLOW. Wind the scene down calmly. Turns left: {left}.',
         promptHit: 'Timing result: in sync. Sync {sync}, Tension {tension}, Composure {composure}.',
         promptMiss: 'Timing result: off beat. Sync {sync}, Tension {tension}, Composure {composure}.',
+        promptCombo: 'Perfect Combo: all {combo} beats landed. Let the pacing feel fully in sync.',
+        promptOverwhelmed: 'Overwhelmed: composure is gone. Reflect that the pacing can no longer be kept under control.',
+    };
+
+    // ค่าตัวอย่างของ v2 ที่ยังไม่ได้แก้ จะถูกแทนด้วยค่าเริ่มต้นใหม่
+    const OLD_DEFAULTS = {
+        triggers: '[ใกล้ถึงจุดพีค]\nalmost at the peak',
+        replies: '[สัญญาณจากผู้ใช้ 1]\n[สัญญาณจากผู้ใช้ 2]',
+        actions: '[ท่าทาง 1]\n[ท่าทาง 2]',
+        transitions: '[ข้อความเปลี่ยนผ่าน 1]\n[ข้อความเปลี่ยนผ่าน 2]',
     };
 
     let settings;
@@ -48,7 +76,8 @@
         ignore: null,     // ข้อความที่มีอยู่ก่อนเริ่มฉาก ไม่นำมาตรวจจับ
         hold: null,       // ข้อความ AI ที่ทำให้เข้า HOLD หรือ 'manual'
         release: null,    // 'pending' หรือข้อความผู้ใช้ที่ส่งสัญญาณ
-        result: null,     // { hit, msg } ผลมินิเกมของเทิร์น
+        result: null,     // { grades, msg } คอมโบของเทิร์น
+        zone: 50,         // กึ่งกลางโซนเป้าหมาย (%)
         skipped: false,
         stats: { sync: 50, tension: 30, composure: 70 },
     });
@@ -135,6 +164,7 @@
 
     function startScene() {
         clearTimeout(sendTimer);
+        stopGame();
         scene = newScene();
         scene.active = true;
         scene.ignore = ctx().chat?.at(-1) ?? null;
@@ -144,6 +174,7 @@
 
     function stopScene() {
         clearTimeout(sendTimer);
+        stopGame();
         scene = newScene();
         open = false;
         sync();
@@ -165,8 +196,16 @@
         if (phase === PHASE.AFTERGLOW) parts.push(fill(settings.promptAfter, { left }));
 
         const r = scene.result;
-        if (settings.minigame && r && (r.msg === null || r.msg === lastUser(chat))) {
-            parts.push(fill(r.hit ? settings.promptHit : settings.promptMiss, scene.stats));
+        const combo = r?.grades.filter(g => g !== 'miss').length ?? 0;
+        const overwhelmed = scene.stats.composure === 0;
+        const vars = { ...scene.stats, combo, overwhelmed: overwhelmed ? 'yes' : 'no' };
+        if (settings.minigame) {
+            if (r?.grades.length && (r.msg === null || r.msg === lastUser(chat))) {
+                const onBeat = combo * 2 >= r.grades.length;
+                parts.push(fill(onBeat ? settings.promptHit : settings.promptMiss, vars));
+                if (combo === BEATS) parts.push(fill(settings.promptCombo, vars));
+            }
+            if (overwhelmed) parts.push(fill(settings.promptOverwhelmed, vars));
         }
         return `[${parts.filter(Boolean).join(' ')}]`;
     }
@@ -213,102 +252,211 @@
         box.val(old ? `${old}\n*${text}*` : `*${text}*`).trigger('input').trigger('focus');
     }
 
-    // ───────── 7) มินิเกมจังหวะ ─────────
-    const game = { raf: 0, start: 0, pos: 0 };
+    // ───────── 7) มินิเกมคอมโบ 3 จังหวะ ─────────
+    const game = { raf: 0, timer: 0, last: 0, t: 0, dir: 1, speed: 1, pos: 0 };
     const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const level = () => LEVELS[settings.difficulty] ?? LEVELS.normal;
+    const beatIndex = () => (scene.result?.msg === null ? scene.result.grades.length : 0);
+
+    // โซนแคบลง 8% ต่อจังหวะ
+    function zoneSize() {
+        const shrink = 1 - 0.08 * Math.min(beatIndex(), BEATS - 1);
+        return { width: level().width * shrink, core: level().core * shrink };
+    }
+
+    function moveZone() {
+        const half = level().width / 2 + 4;
+        let next;
+        do { next = half + Math.random() * (100 - half * 2); } while (Math.abs(next - scene.zone) < 18);
+        scene.zone = reducedMotion() ? Math.round(next / 5) * 5 : next;
+    }
+
+    function drawZone() {
+        const { width, core } = zoneSize();
+        $('#pm_zone').css({ left: `${scene.zone - width / 2}%`, width: `${width}%` });
+        $('#pm_core').css({ left: `${scene.zone - core / 2}%`, width: `${core}%` });
+    }
 
     function tick(now) {
-        game.start ||= now;
-        const elapsed = now - game.start;
-        const level = settings.intensity;
-        if (reducedMotion()) {
-            // ไม่เลื่อนต่อเนื่อง: กระโดดทีละขั้น 5 ตำแหน่ง
-            const step = Math.floor(elapsed / (950 - level * 35)) % 8;
-            game.pos = (step <= 4 ? step : 8 - step) * 25;
-        } else {
-            const sweep = 2400 - (level - 1) * 165; // ms ต่อหนึ่งเที่ยว
-            const t = (elapsed / sweep) % 2;
-            game.pos = (t <= 1 ? t : 2 - t) * 100;
+        const cfg = level();
+        const dt = game.last ? Math.min(now - game.last, 50) : 0;
+        game.last = now;
+        // intensity และ Tension ที่เกิน 50 เร่งเข็มขึ้นเล็กน้อย
+        const boost = (1 + (settings.intensity - 5.5) * 0.025) * (1 + Math.max(0, scene.stats.tension - 50) / 500);
+        game.t += (dt / cfg.sweep) * boost * game.speed;
+        while (game.t >= 1) {
+            game.t -= 1;
+            game.dir *= -1;
+            game.speed = cfg.jitter ? 0.8 + Math.random() * 0.45 : 1;
         }
-        const needle = document.getElementById('pm_needle');
-        if (needle) needle.style.left = `${game.pos}%`;
+        let x = game.t;
+        if (reducedMotion()) x = Math.floor(x * 20) / 20;              // กระโดดทีละ 5%
+        else if (cfg.ease) x = (1 - Math.cos(Math.PI * x)) / 2;        // เร่ง-ผ่อน
+        game.pos = (game.dir > 0 ? x : 1 - x) * 100;
+        $('#pm_needle').css('left', `${game.pos}%`);
         game.raf = requestAnimationFrame(tick);
     }
 
-    function runGame(on) {
-        if (on && !game.raf) {
-            game.start = 0;
-            game.raf = requestAnimationFrame(tick);
-        } else if (!on && game.raf) {
-            cancelAnimationFrame(game.raf);
-            game.raf = 0;
-        }
+    function startBeat() {
+        Object.assign(game, { last: 0, t: 0, speed: 1, dir: level().randomDir && Math.random() < 0.5 ? -1 : 1 });
+        $('#pm_pop').text('').removeAttr('data-grade');
+        game.raf = requestAnimationFrame(tick);
+    }
+
+    function stopGame() {
+        cancelAnimationFrame(game.raf);
+        clearTimeout(game.timer);
+        game.raf = game.timer = 0;
+        $('#pm_pop').text('').removeAttr('data-grade');
     }
 
     function stopTiming() {
-        if (!game.raf) return; // กดซ้ำจะไม่นับ
-        const hit = game.pos >= ZONE[0] && game.pos <= ZONE[1];
-        const s = scene.stats;
-        const delta = hit ? { sync: 10, tension: -5, composure: 5 } : { sync: -3, tension: 10, composure: -10 };
-        for (const key in delta) s[key] = clamp(s[key] + delta[key], 0, 100);
-        scene.result = { hit, msg: null };
+        if (!game.raf) return; // อยู่ระหว่างพักจังหวะ หรือเกมไม่ได้วิ่ง
+        cancelAnimationFrame(game.raf);
+        game.raf = 0;
+
+        const { width, core } = zoneSize();
+        const off = Math.abs(game.pos - scene.zone);
+        const grade = off <= core / 2 ? 'perfect' : off <= width / 2 ? 'good' : 'miss';
+
+        if (!scene.result || scene.result.msg !== null) scene.result = { grades: [], msg: null };
+        scene.result.grades.push(grade);
+
+        const changes = {};
+        for (const [key, d] of Object.entries(GRADES[grade].delta)) {
+            const before = scene.stats[key];
+            scene.stats[key] = clamp(before + d, 0, 100);
+            changes[key] = scene.stats[key] - before;
+        }
+
+        $('#pm_pop').text(GRADES[grade].text).attr('data-grade', grade);
+        navigator.vibrate?.(20);
+        game.timer = setTimeout(() => {
+            game.timer = 0;
+            if (beatIndex() < BEATS) moveZone();
+            render();
+        }, BEAT_PAUSE_MS);
         sync();
+        floatChanges(changes);
+    }
+
+    function floatChanges(changes) {
+        for (const [key, d] of Object.entries(changes)) {
+            if (!d) continue;
+            const el = $('<span class="pm_float"></span>').text(d > 0 ? `+${d}` : d);
+            $(`#pm_gauge_${key}`).append(el);
+            setTimeout(() => el.remove(), 900);
+        }
     }
 
     function onKey(e) {
-        if (e.code !== 'Space' || e.repeat || !game.raf) return;
-        const busy = e.target.closest?.('input, textarea, select, button, a, [contenteditable="true"], dialog');
-        if (busy && busy.id !== 'pm_tap') return;
+        const onTap = e.target.id === 'pm_tap';
+        if (!(e.code === 'Space' || (e.key === 'Enter' && onTap)) || e.repeat || !game.raf) return;
+        if (e.target.closest?.('input, textarea, select, dialog, [contenteditable="true"]')) return;
+        // ปุ่มที่โฟกัสด้วยคีย์บอร์ดยังใช้ Space ได้ตามปกติ
+        const button = e.target.closest?.('button, a, summary');
+        if (button && !onTap && (!button.closest('#pm_root') || button.matches(':focus-visible'))) return;
         e.preventDefault();
         stopTiming();
     }
 
-    // ───────── 8) UI หน้าแชท ─────────
+    // ───────── 8) คู่มือ ─────────
+    function showManual() {
+        const { callGenericPopup, POPUP_TYPE } = ctx();
+        callGenericPopup(`
+          <div class="pm_manual">
+            <h3>คู่มือย่อ Peak Moment</h3>
+            <b>5 เฟส</b>
+            <ul>
+              <li><b>IDLE</b> ยังไม่เริ่มฉาก ไม่มีการส่ง prompt</li>
+              <li><b>BUILD</b> กำลังสร้างจังหวะ</li>
+              <li><b>HOLD</b> รอสัญญาณจากคุณ</li>
+              <li><b>RELEASE</b> ส่งสัญญาณแล้ว รอคำตอบ</li>
+              <li><b>AFTERGLOW</b> ช่วงผ่อน ${AFTERGLOW_TURNS} เทิร์น แล้วกลับ IDLE เอง</li>
+            </ul>
+            <b>ค่าในเกม (0–100)</b>
+            <ul>${GAUGES.map(([, name, hint]) => `<li><b>${name}</b> ${hint}</li>`).join('')}</ul>
+            <p>กดให้ครบ ${BEATS} จังหวะ ถ้าโดนหมดจะได้ Perfect Combo ถ้า Composure เหลือ 0 จะหลุดจังหวะ</p>
+            <b>ปุ่มสองแบบ</b>
+            <ul>
+              <li><b>ส่งทันที</b> ส่งข้อความเข้าแชทเลย</li>
+              <li><b>ใส่ช่องพิมพ์</b> เติมข้อความให้แก้ก่อน ยังไม่ส่ง</li>
+            </ul>
+          </div>`, POPUP_TYPE.TEXT);
+    }
+
+    // ───────── 9) UI หน้าแชท ─────────
+    const stacked = (id, label, sub, cls = '', attrs = '') =>
+        `<button type="button" ${id ? `id="${id}"` : ''} class="pm_btn pm_stack ${cls}" ${attrs}><span class="pm_label">${label}</span><small>${sub}</small></button>`;
+
     function buildChatUI() {
         $('#form_sheld').prepend(`
           <div id="pm_root" data-phase="IDLE">
             <div class="pm_pill">
               <button type="button" id="pm_toggle" class="pm_btn pm_status" aria-controls="pm_sheet">
-                <span class="pm_dot"></span><span id="pm_phase" aria-live="polite"></span>
+                <span class="pm_dot"></span><span id="pm_phase" aria-live="polite"></span><span class="pm_arrow" aria-hidden="true">▾</span>
               </button>
               <button type="button" id="pm_scene" class="pm_btn"></button>
             </div>
             <div id="pm_sheet"><div class="pm_sheet_inner"><div class="pm_body">
-              <button type="button" id="pm_signal" class="pm_btn pm_primary"></button>
-              <button type="button" id="pm_mark" class="pm_btn">เข้าช่วงรอสัญญาณ</button>
+              <div class="pm_head">
+                <span id="pm_tip"></span>
+                <button type="button" id="pm_help" class="pm_btn pm_round" aria-label="เปิดคู่มือ">?</button>
+              </div>
+              <div id="pm_warn" role="status">⚠ หลุดจังหวะ (Overwhelmed)</div>
+              ${stacked('pm_signal', '', 'ส่งทันที', 'pm_primary')}
+              ${stacked('pm_mark', 'เข้าช่วงรอสัญญาณ', 'กดเองกรณีไม่จับคำ')}
               <div id="pm_game">
-                <div class="pm_bar">
-                  <div class="pm_zone" style="left:${ZONE[0]}%;width:${ZONE[1] - ZONE[0]}%"></div>
-                  <div id="pm_needle"></div>
+                <div class="pm_game_head">
+                  <small>แตะเมื่อเข็มตรงแกนสี (Space)</small>
+                  <span id="pm_dots"></span>
+                </div>
+                <div class="pm_barwrap">
+                  <div id="pm_pop" role="status"></div>
+                  <div class="pm_bar"><div id="pm_zone"></div><div id="pm_core"></div><div id="pm_needle"></div></div>
                 </div>
                 <div class="pm_row">
                   <button type="button" id="pm_tap" class="pm_btn pm_primary"></button>
                   <button type="button" id="pm_skip" class="pm_btn"></button>
                 </div>
               </div>
-              <div id="pm_stats"></div>
-              <div class="pm_intensity_row">
-                <span>ความเข้มข้น</span>
-                <input type="range" class="pm_level" min="1" max="10" aria-label="ความเข้มข้น">
-                <span class="pm_level_text"></span>
+              <div id="pm_stats">
+                ${GAUGES.map(([key, name]) => `
+                  <div class="pm_gauge" id="pm_gauge_${key}">
+                    <span class="pm_gauge_name">${name}</span><b></b>
+                    <div class="pm_meter"><i></i></div>
+                  </div>`).join('')}
               </div>
               <div class="pm_row">
-                <button type="button" class="pm_btn" data-pm="action">สุ่มท่าทาง</button>
-                <button type="button" class="pm_btn" data-pm="transition">เปลี่ยนผ่าน</button>
+                ${stacked('', 'สุ่มท่าทาง', 'ใส่ช่องพิมพ์', '', 'data-pm="action"')}
+                ${stacked('', 'เปลี่ยนผ่าน', 'ใส่ช่องพิมพ์', '', 'data-pm="transition"')}
               </div>
             </div></div></div>
           </div>`);
 
         $('#pm_toggle').on('click', () => { if (shownPhase !== PHASE.IDLE) { open = !open; render(); } });
         $('#pm_scene').on('click', () => (shownPhase === PHASE.IDLE ? startScene() : stopScene()));
+        $('#pm_help').on('click', showManual);
         $('#pm_signal').on('click', onSignal);
         $('#pm_mark').on('click', () => { scene.hold = 'manual'; sync(); });
-        $('#pm_tap').on('pointerdown click', stopTiming);
-        $('#pm_skip').on('click', () => { scene.skipped = true; sync(); });
+        $('#pm_tap').on('pointerdown', (e) => { e.preventDefault(); stopTiming(); });
+        $('#pm_skip').on('click', () => { scene.skipped = true; stopGame(); sync(); });
         $('#pm_root [data-pm]').on('click', function () {
             insertText(pick(this.dataset.pm === 'action' ? settings.actions : settings.transitions));
         });
         document.addEventListener('keydown', onKey);
+    }
+
+    function tipFor(phase, left) {
+        if (phase === PHASE.BUILD) return settings.minigame
+            ? 'เล่นมินิเกมคุมจังหวะก่อนส่งข้อความ หรือกดปุ่มลัดถ้าจะเข้าช่วงรอเลย'
+            : 'ส่งข้อความได้ตามปกติ หรือกดปุ่มลัดถ้าจะเข้าช่วงรอเลย';
+        if (phase === PHASE.HOLD) return settings.minigame
+            ? 'ถึงช่วงรอสัญญาณแล้ว กดปุ่มส่งสัญญาณเพื่อไปต่อ หรือเล่นมินิเกมประคองจังหวะ'
+            : 'ถึงช่วงรอสัญญาณแล้ว กดปุ่มส่งสัญญาณเพื่อไปต่อ';
+        if (phase === PHASE.RELEASE) return 'ส่งสัญญาณแล้ว รอคำตอบของเทิร์นนี้';
+        if (phase === PHASE.AFTERGLOW) return `ช่วงผ่อนจังหวะ เหลือ ${left} เทิร์นก่อนปิดฉากอัตโนมัติ`;
+        return '';
     }
 
     function render() {
@@ -318,36 +466,135 @@
         shownPhase = phase;
 
         $('#pm_root').toggle(settings.enabled).attr('data-phase', phase).toggleClass('pm_open', active && open);
-        $('#pm_phase').text(phase === PHASE.AFTERGLOW ? `${PHASE_LABEL[phase]} (เหลือ ${left})` : PHASE_LABEL[phase]);
-        $('#pm_toggle').attr('aria-expanded', String(active && open));
+        $('#pm_phase').text(!active ? 'พร้อม · กดเริ่มโหมดฉาก'
+            : phase === PHASE.AFTERGLOW ? `${PHASE_LABEL[phase]} (เหลือ ${left})` : PHASE_LABEL[phase]);
+        $('#pm_toggle').attr('aria-expanded', String(active && open)).prop('disabled', !active);
         $('#pm_scene').text(active ? settings.stopLabel : settings.startLabel);
-        $('#pm_signal').text(settings.buttonLabel).toggle(phase === PHASE.HOLD);
+        $('#pm_tip').text(tipFor(phase, left));
+        $('#pm_signal').toggle(phase === PHASE.HOLD).find('.pm_label').text(settings.buttonLabel);
         $('#pm_mark').toggle(phase === PHASE.BUILD);
-
-        const canPlay = settings.minigame && !generating && !scene.skipped
-            && (phase === PHASE.BUILD || phase === PHASE.HOLD)
-            && !(scene.result && scene.result.msg === null);
         $('#pm_tap').text(settings.tapLabel);
         $('#pm_skip').text(settings.skipLabel);
-        $('#pm_game').toggle(canPlay);
-        runGame(canPlay && open);
 
-        const s = scene.stats;
-        const last = scene.result?.msg === null ? (scene.result.hit ? 'เข้าจังหวะ • ' : 'พลาดจังหวะ • ') : '';
-        $('#pm_stats').toggle(settings.minigame).text(`${last}Sync ${s.sync} · Tension ${s.tension} · Composure ${s.composure}`);
+        const done = beatIndex() >= BEATS;
+        const eligible = settings.minigame && !generating && !scene.skipped
+            && (phase === PHASE.BUILD || phase === PHASE.HOLD);
+        const show = eligible && (!done || Boolean(game.timer));
+        $('#pm_game').toggle(show);
+        $('#pm_dots').text(Array.from({ length: BEATS }, (_, i) => (i < beatIndex() ? '●' : '○')).join(' '))
+            .attr('aria-label', `จังหวะที่ทำแล้ว ${beatIndex()} จาก ${BEATS}`);
+        if (!show || !open) stopGame();
+        else if (!game.raf && !game.timer) startBeat();
+        if (!game.timer) drawZone(); // ระหว่างพัก คงโซนเดิมไว้ให้เห็นผล
+
+        $('#pm_stats').toggle(settings.minigame);
+        for (const [key] of GAUGES) {
+            const gauge = $(`#pm_gauge_${key}`);
+            gauge.children('b').text(scene.stats[key]);
+            gauge.find('i').css('width', `${scene.stats[key]}%`);
+        }
+        $('#pm_warn').toggle(settings.minigame && scene.stats.composure === 0);
+
+        const i = settings.intensity;
+        $('#pm_live_text').text(`สถานะ: ${PHASE_LABEL[phase]} · ความเข้มข้น ${i} / 10`);
+        $('#pm_live_fill').css('width', `${i * 10}%`);
     }
 
-    // ───────── 9) หน้าตั้งค่า ─────────
+    // ───────── หน้าตั้งค่า ─────────
+    const SWITCHES = [
+        ['enabled', 'fa-power-off', 'เปิดใช้งาน', 'แสดงแถบควบคุมเหนือช่องพิมพ์'],
+        ['holdMode', 'fa-hourglass-half', 'โหมดรอสัญญาณ', 'ให้ AI รอคุณก่อนถึงจุดพีค'],
+        ['confirm', 'fa-check', 'ยืนยันก่อนส่ง', 'ถามอีกครั้งก่อนส่งสัญญาณ'],
+        ['minigame', 'fa-gamepad', 'มินิเกมคุมจังหวะ', 'คอมโบ 3 จังหวะ มีผลกับ prompt'],
+        ['useIntensity', 'fa-gauge-high', 'ส่งความเข้มข้น', 'บอกระดับ 1–10 ให้ AI'],
+    ];
+
+    // [ชื่อ key, หัวข้อ, คำอธิบาย, placeholder, ชิป]
+    const LISTS = [
+        ['triggers', 'คำที่ใช้ตรวจจับ', 'ถ้าท้ายคำตอบของ AI มีคำเหล่านี้ จะเข้าช่วงรอสัญญาณ',
+            'ตัวอย่าง:\nใกล้ถึงจุดพีคแล้ว\nalmost at the peak', {
+                'คำไทยจังหวะช้า': 'จังหวะค่อย ๆ สูงขึ้น\nใกล้เข้าไปทีละนิด',
+                'คำไทยจังหวะเร็ว': 'ใกล้ถึงแล้ว\nเกือบแล้ว',
+                'คำอังกฤษ': 'almost there\nnearly at the peak',
+            }],
+        ['replies', 'ข้อความส่งสัญญาณ', 'สุ่ม 1 บรรทัดแล้วส่งทันทีเมื่อกดปุ่มส่งสัญญาณ',
+            'ตัวอย่าง:\nพร้อมแล้ว ไปต่อได้เลย\nถึงเวลาแล้ว', {
+                'สุภาพ': 'พร้อมแล้วนะ ไปต่อกันเถอะ',
+                'กระชับ': 'ตอนนี้เลย',
+                'คำอังกฤษ': 'I am ready now',
+            }],
+        ['actions', 'ท่าทางสุ่ม', 'ปุ่มสุ่มท่าทางจะใส่ลงช่องพิมพ์ ยังไม่ส่ง',
+            'ตัวอย่าง:\nขยับตัวเปลี่ยนจังหวะ\nหยุดพักหายใจสั้น ๆ', {
+                'ท่าทางเบา': 'ค่อย ๆ ผ่อนจังหวะลง\nสบตาแล้วยิ้ม',
+                'ท่าทางเข้ม': 'เร่งจังหวะขึ้นทันที\nก้าวเข้าไปใกล้อย่างมั่นใจ',
+            }],
+        ['transitions', 'ข้อความเปลี่ยนผ่าน', 'ใช้บรรยายการเปลี่ยนเวลาหรือบรรยากาศ ใส่ลงช่องพิมพ์',
+            'ตัวอย่าง:\nเวลาผ่านไปครู่หนึ่ง...\nแสงในห้องค่อย ๆ หรี่ลง', {
+                'เปลี่ยนเวลา': 'หลายนาทีผ่านไป...',
+                'เปลี่ยนบรรยากาศ': 'เสียงรอบข้างค่อย ๆ เงียบลง',
+            }],
+    ];
+
+    const LABEL_FIELDS = [['startLabel', 'ปุ่มเริ่มฉาก'], ['stopLabel', 'ปุ่มจบฉาก'], ['buttonLabel', 'ปุ่มส่งสัญญาณ'],
+        ['tapLabel', 'ปุ่มหยุดจังหวะ'], ['skipLabel', 'ปุ่มข้าม']];
+    const PROMPT_FIELDS = [['promptIntensity', 'ความเข้มข้น'], ['promptBuild', 'BUILD'], ['promptHold', 'HOLD'],
+        ['promptRelease', 'RELEASE'], ['promptAfter', 'AFTERGLOW'], ['promptHit', 'คอมโบส่วนใหญ่โดน'],
+        ['promptMiss', 'คอมโบส่วนใหญ่พลาด'], ['promptCombo', 'Perfect Combo'], ['promptOverwhelmed', 'หลุดจังหวะ']];
+    const VARIABLES = [['{level}', 'ความเข้มข้น 1–10'], ['{left}', 'เทิร์น AFTERGLOW ที่เหลือ'], ['{sync}', 'ค่า Sync'],
+        ['{tension}', 'ค่า Tension'], ['{composure}', 'ค่า Composure'], ['{combo}', 'จำนวนจังหวะที่โดนในเทิร์น (0–3)'],
+        ['{overwhelmed}', 'yes เมื่อ Composure เหลือ 0 ไม่งั้น no']];
+
+    const icon = (name) => `<span class="pm_icon" aria-hidden="true"><i class="fa-solid ${name}"></i></span>`;
+    const cardText = (title, desc) => `<span class="pm_card_text"><b>${title}</b><small>${desc}</small></span>`;
+
+    // เลือกสีไอคอน (เข้ม/ขาว) ตามความสว่างของสีเน้นจากธีม
+    function paintIcons() {
+        const el = document.querySelector('#pm_settings .pm_icon');
+        if (!el) return;
+        const rgb = getComputedStyle(el).backgroundColor.match(/^rgba?\((\d+),\s*(\d+),\s*(\d+)/);
+        if (!rgb) return;
+        const [r, g, b] = rgb.slice(1).map(v => {
+            const c = v / 255;
+            return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+        });
+        const light = 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.18;
+        document.getElementById('pm_settings').style.setProperty('--pm-on-accent', light ? '#1c1a1d' : '#fff');
+    }
+
     function setIntensity(value) {
         settings.intensity = clamp(Math.round(Number(value)) || 1, 1, 10);
-        $('.pm_level').val(settings.intensity);
-        $('.pm_level_text').text(settings.intensity);
+        const n = settings.intensity;
+        $('#pm_step_value').text(n);
+        $('#pm_step_name').text(n <= 3 ? 'เบา (1–3)' : n <= 7 ? 'กลาง (4–7)' : 'เข้มข้น (8–10)');
     }
 
     function buildSettingsUI() {
-        const check = (key, label) => `<label class="checkbox_label"><input type="checkbox" data-key="${key}"> ${label}</label>`;
-        const input = (key, label) => `<label>${label}</label><input type="text" class="text_pole" data-key="${key}">`;
-        const area = (key, label) => `<label>${label}</label><textarea class="text_pole" rows="3" data-key="${key}"></textarea>`;
+        const switches = SWITCHES.map(([key, ico, title, desc]) => `
+          <label class="pm_card pm_switch">
+            ${icon(ico)}${cardText(title, desc)}
+            <input type="checkbox" data-key="${key}"><span class="pm_track" aria-hidden="true"></span>
+          </label>`).join('');
+
+        const lists = LISTS.map(([key, title, help, example, chips]) => `
+          <div class="pm_field">
+            <div class="pm_field_head">
+              <span aria-hidden="true">${{ triggers: '🎯', replies: '💬', actions: '✨', transitions: '🎬' }[key]}</span>
+              <label for="pm_f_${key}">${title}</label>
+              <button type="button" class="pm_btn pm_round pm_q" aria-expanded="false" aria-label="คำอธิบาย ${title}"><i class="fa-solid fa-circle-question"></i></button>
+            </div>
+            <small class="pm_help" hidden>${help} (หนึ่งบรรทัด = หนึ่งรายการ)</small>
+            <textarea id="pm_f_${key}" rows="4" data-key="${key}" placeholder="${example}"></textarea>
+            <div class="pm_chips">${Object.keys(chips).map(name =>
+                `<button type="button" class="pm_btn pm_chip" data-list="${key}" data-chip="${name}">+ ${name}</button>`).join('')}</div>
+            <small class="pm_note">กดปุ่มเพื่อเติมตัวอย่าง แล้วแก้เป็นคำของคุณได้</small>
+          </div>`).join('');
+
+        const advanced = `
+          <b>ข้อความบนปุ่ม</b>
+          ${LABEL_FIELDS.map(([key, title]) => `<label class="pm_field">${title}<input type="text" data-key="${key}"></label>`).join('')}
+          <b>Prompt ที่ส่งให้ AI</b>
+          <dl class="pm_vars">${VARIABLES.map(([v, d]) => `<dt><code>${v}</code></dt><dd>${d}</dd>`).join('')}</dl>
+          ${PROMPT_FIELDS.map(([key, title]) => `<label class="pm_field">${title}<textarea rows="3" data-key="${key}"></textarea></label>`).join('')}`;
 
         $('#extensions_settings2').append(`
           <div id="pm_settings" class="inline-drawer">
@@ -356,41 +603,40 @@
               <div class="inline-drawer-icon fa-solid fa-circle-chevron-down down"></div>
             </div>
             <div class="inline-drawer-content">
-              ${check('enabled', 'เปิดใช้งาน')}
-              ${check('confirm', 'ยืนยันก่อนส่ง')}
-              ${check('holdMode', 'โหมดรอ (รอสัญญาณก่อนถึงจุดพีค)')}
-              ${check('useIntensity', 'ส่งระดับความเข้มข้นให้ AI')}
-              ${check('minigame', 'มินิเกมคุมจังหวะ')}
-              <label>ความเข้มข้น: <span class="pm_level_text"></span></label>
-              <input type="range" class="pm_level" min="1" max="10">
-              ${input('startLabel', 'ปุ่มเริ่มฉาก')}
-              ${input('stopLabel', 'ปุ่มจบฉาก')}
-              ${input('buttonLabel', 'ปุ่มส่งสัญญาณ')}
-              ${input('tapLabel', 'ปุ่มหยุดจังหวะ')}
-              ${input('skipLabel', 'ปุ่มข้าม')}
-              <small>รายการ: หนึ่งบรรทัด = หนึ่งรายการ</small>
-              ${area('triggers', 'คำที่ใช้ตรวจจับ')}
-              ${area('replies', 'ข้อความสุ่มเมื่อส่งสัญญาณ')}
-              ${area('actions', 'ท่าทางสุ่ม')}
-              ${area('transitions', 'ข้อความเปลี่ยนผ่าน')}
-              <small>Prompt: ใช้ตัวแปร {level} {left} {sync} {tension} {composure} ได้</small>
-              ${area('promptIntensity', 'Prompt: ความเข้มข้น')}
-              ${area('promptBuild', 'Prompt: BUILD')}
-              ${area('promptHold', 'Prompt: HOLD')}
-              ${area('promptRelease', 'Prompt: RELEASE')}
-              ${area('promptAfter', 'Prompt: AFTERGLOW')}
-              ${area('promptHit', 'Prompt: เข้าจังหวะ')}
-              ${area('promptMiss', 'Prompt: พลาดจังหวะ')}
-              <button type="button" class="menu_button" id="pm_reset">↺ คืนค่าเริ่มต้น</button>
+              <div class="pm_wrap">
+                <div class="pm_seg" role="group" aria-label="ความยากมินิเกม">
+                  ${Object.entries(LEVELS).map(([key, l]) => `<button type="button" class="pm_btn" data-level="${key}">${l.label}</button>`).join('')}
+                </div>
+                <button type="button" class="pm_card" id="pm_manual_btn">${icon('fa-question')}${cardText('อ่านคู่มือ', '5 เฟส ค่าในเกม และปุ่มต่าง ๆ')}</button>
+                <div class="pm_live">
+                  <span id="pm_live_text"></span>
+                  <div class="pm_meter"><i id="pm_live_fill"></i></div>
+                </div>
+                <div class="pm_section"><i class="fa-solid fa-circle-question" aria-hidden="true"></i> วิธีใช้</div>
+                ${switches}
+                <div class="pm_card pm_stepper">
+                  ${icon('fa-fire')}<span class="pm_card_text"><b>ความเข้มข้น</b><small id="pm_step_name"></small></span>
+                  <button type="button" class="pm_btn pm_round" data-step="-1" aria-label="ลดความเข้มข้น">−</button>
+                  <output id="pm_step_value" aria-live="polite"></output>
+                  <button type="button" class="pm_btn pm_round" data-step="1" aria-label="เพิ่มความเข้มข้น">+</button>
+                </div>
+                <details class="pm_fold"><summary>${icon('fa-list')}รายการคำและข้อความสุ่ม</summary><div class="pm_fold_body">${lists}</div></details>
+                <details class="pm_fold"><summary>${icon('fa-sliders')}ตั้งค่าขั้นสูง / แก้ข้อความปุ่ม &amp; Prompt</summary><div class="pm_fold_body">${advanced}</div></details>
+                <button type="button" class="pm_card" id="pm_reset">${icon('fa-rotate-left')}${cardText('คืนค่าเริ่มต้น', 'ล้างข้อความและการตั้งค่าที่แก้ไว้')}</button>
+              </div>
             </div>
           </div>`);
 
+        const showLevel = () => $('#pm_settings [data-level]').each(function () {
+            $(this).attr('aria-pressed', String(this.dataset.level === settings.difficulty));
+        });
         const load = () => {
             $('#pm_settings [data-key]').each(function () {
                 const value = settings[this.dataset.key];
                 if (this.type === 'checkbox') this.checked = value; else this.value = value;
             });
             setIntensity(settings.intensity);
+            showLevel();
         };
         const commit = debounce(() => { ctx().saveSettingsDebounced(); sync(); }, 400);
 
@@ -401,8 +647,43 @@
             if (isCheck) sync();
             commit();
         });
-        $('.pm_level').on('input', function () { setIntensity(this.value); commit(); });
-        $('#pm_reset').on('click', () => { Object.assign(settings, DEFAULTS); load(); commit(); });
+        $('#pm_settings [data-level]').on('click', function () {
+            settings.difficulty = this.dataset.level;
+            stopGame();
+            showLevel();
+            sync();
+            commit();
+        });
+        $('#pm_settings [data-step]').on('click', function () {
+            setIntensity(settings.intensity + Number(this.dataset.step));
+            sync();
+            commit();
+        });
+        $('#pm_settings .pm_q').on('click', function () {
+            const help = $(this).closest('.pm_field').find('.pm_help');
+            help.prop('hidden', !help.prop('hidden'));
+            $(this).attr('aria-expanded', String(!help.prop('hidden')));
+        });
+        $('#pm_settings [data-chip]').on('click', function () {
+            const { list, chip } = this.dataset;
+            const add = LISTS.find(l => l[0] === list)[4][chip];
+            const have = lines(settings[list]);
+            const fresh = lines(add).filter(line => !have.includes(line));
+            if (!fresh.length) return toastr.info('เพิ่มรายการชุดนี้ไว้แล้ว');
+            $(`#pm_f_${list}`).val([...have, ...fresh].join('\n')).trigger('input');
+        });
+        $('#pm_manual_btn').on('click', showManual);
+        $('#pm_settings .inline-drawer-toggle').on('click', paintIcons); // เผื่อเพิ่งเปลี่ยนธีม
+        paintIcons();
+        $('#pm_reset').on('click', async () => {
+            const { callGenericPopup, POPUP_TYPE, POPUP_RESULT } = ctx();
+            if (await callGenericPopup('คืนค่าเริ่มต้นทั้งหมด? ข้อความที่แก้ไว้จะหายไป', POPUP_TYPE.CONFIRM) !== POPUP_RESULT.AFFIRMATIVE) return;
+            Object.assign(settings, DEFAULTS);
+            stopGame();
+            load();
+            sync();
+            commit();
+        });
         load();
     }
 
@@ -410,6 +691,9 @@
     jQuery(() => {
         const { extensionSettings, eventSource, event_types } = ctx();
         settings = extensionSettings[ID] = Object.assign({}, DEFAULTS, extensionSettings[ID]);
+        for (const key in OLD_DEFAULTS) {
+            if (settings[key] === OLD_DEFAULTS[key]) settings[key] = DEFAULTS[key];
+        }
         scene = newScene();
 
         buildChatUI();

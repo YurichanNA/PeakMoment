@@ -1,96 +1,91 @@
-/* ═══ Peak Moment v2 – สีตามธีม SillyTavern ═══ */
+/* ═══ Peak Moment v2.1 – สีตามธีม SillyTavern ═══ */
 
-#pm_root {
+#pm_root,
+#pm_settings,
+.pm_manual {
     --pm-accent: var(--SmartThemeQuoteColor, #c2185b);
     --pm-accent2: var(--SmartThemeEmColor, #8e7cc3);
     --pm-text: var(--SmartThemeBodyColor, #eee);
     --pm-tint: var(--SmartThemeBlurTintColor, #222);
     --pm-border: var(--SmartThemeBorderColor, rgba(127, 127, 127, 0.4));
-    --pm-surface: color-mix(in srgb, var(--pm-tint) 90%, var(--pm-text) 4%);
+    --pm-surface: color-mix(in srgb, var(--SmartThemeBlurTintColor, #222) 75%, transparent);
     --pm-soft: color-mix(in srgb, var(--pm-text) 8%, transparent);
-
-    width: 100%;
-    box-sizing: border-box;
-    padding: 4px 6px;
     color: var(--pm-text);
-    font-size: 0.92em;
 }
 
-#pm_root .pm_pill {
-    display: flex;
-    justify-content: space-between;
-    gap: 8px;
-}
+#pm_root { width: 100%; box-sizing: border-box; padding: 4px 6px; font-size: 0.92em; }
+#pm_root *, #pm_settings .pm_wrap * { box-sizing: border-box; }
 
-#pm_root .pm_btn {
+/* ─── ปุ่ม / การ์ดพื้นฐาน ─── */
+#pm_root .pm_btn,
+#pm_settings .pm_btn,
+#pm_settings .pm_card,
+#pm_settings .pm_fold > summary {
     min-height: 44px;
-    min-width: 44px;
     margin: 0;
-    padding: 8px 16px;
     border: 1px solid var(--pm-border);
-    border-radius: 12px;
     background: linear-gradient(var(--pm-soft), var(--pm-soft)), var(--pm-surface);
     color: var(--pm-text);
     font: inherit;
-    font-weight: 600;
-    line-height: 1.3;
     cursor: pointer;
     touch-action: manipulation;
-    user-select: none;
     -webkit-tap-highlight-color: transparent;
-    backdrop-filter: blur(10px);
-    -webkit-backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(12px);
+    backdrop-filter: blur(12px);
 }
 
-#pm_root .pm_btn:active { transform: scale(0.98); }
+#pm_root .pm_btn,
+#pm_settings .pm_btn {
+    min-width: 44px;
+    padding: 6px 14px;
+    border-radius: 22px;
+    font-weight: 600;
+    line-height: 1.3;
+    user-select: none;
+}
 
-#pm_root .pm_btn:focus-visible,
-#pm_root .pm_level:focus-visible {
+#pm_root .pm_btn:active:not(:disabled),
+#pm_settings .pm_btn:active { transform: scale(0.97); }
+
+#pm_root :focus-visible,
+#pm_settings .pm_wrap :focus-visible {
     outline: 2px solid var(--pm-text);
     outline-offset: 2px;
 }
 
-/* สีตัวอักษรใช้ BodyColor เสมอ ส่วนสีเน้นเป็นแค่พื้นผสมและขอบ จึงไม่กลืนกัน */
-#pm_root .pm_primary {
+#pm_root .pm_primary,
+#pm_settings .pm_seg .pm_btn[aria-pressed="true"] {
     border: 2px solid var(--pm-accent);
     background:
-        linear-gradient(color-mix(in srgb, var(--pm-accent) 22%, transparent), color-mix(in srgb, var(--pm-accent) 22%, transparent)),
+        linear-gradient(color-mix(in srgb, var(--pm-accent) 24%, transparent), color-mix(in srgb, var(--pm-accent) 24%, transparent)),
         var(--pm-surface);
-    box-shadow: 0 0 14px color-mix(in srgb, var(--pm-accent) 35%, transparent);
+    box-shadow: 0 0 12px color-mix(in srgb, var(--pm-accent) 35%, transparent);
 }
+
+#pm_root .pm_round,
+#pm_settings .pm_round { flex: none; width: 44px; padding: 0; }
+
+#pm_root .pm_stack {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+}
+
+#pm_root .pm_stack small { font-weight: 400; font-size: 0.78em; opacity: 0.8; }
 
 /* ─── Pill ─── */
-#pm_root .pm_pill .pm_btn { border-radius: 999px; }
+#pm_root .pm_pill { display: flex; justify-content: space-between; gap: 8px; }
+#pm_root .pm_status { display: flex; align-items: center; gap: 8px; min-width: 0; text-align: left; }
+#pm_root .pm_dot { flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--pm-border); }
+#pm_root .pm_arrow { transition: transform 0.2s; }
+#pm_root.pm_open .pm_arrow { transform: rotate(180deg); }
 
-#pm_root .pm_status {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-}
+#pm_root:not([data-phase="IDLE"]) .pm_dot { background: var(--pm-accent); box-shadow: 0 0 8px var(--pm-accent); }
+#pm_root[data-phase="AFTERGLOW"] .pm_dot { background: var(--pm-accent2); box-shadow: 0 0 8px var(--pm-accent2); }
 
-#pm_root .pm_dot {
-    width: 9px;
-    height: 9px;
-    border-radius: 50%;
-    background: var(--pm-border);
-}
-
-#pm_root:not([data-phase="IDLE"]) .pm_dot {
-    background: var(--pm-accent);
-    box-shadow: 0 0 8px var(--pm-accent);
-}
-
-#pm_root[data-phase="AFTERGLOW"] .pm_dot {
-    background: var(--pm-accent2);
-    box-shadow: 0 0 8px var(--pm-accent2);
-}
-
-#pm_root[data-phase="IDLE"] .pm_status {
-    background: transparent;
-    border-color: transparent;
-    cursor: default;
-    opacity: 0.75;
-}
+#pm_root[data-phase="IDLE"] .pm_status { background: transparent; border-color: transparent; cursor: default; }
+#pm_root[data-phase="IDLE"] .pm_arrow { display: none; }
 
 /* ─── Mini-sheet ─── */
 #pm_sheet {
@@ -106,10 +101,7 @@
     transition: grid-template-rows 0.25s ease;
 }
 
-#pm_root .pm_sheet_inner {
-    min-height: 0;
-    overflow: hidden;
-}
+#pm_root .pm_sheet_inner { min-height: 0; overflow: hidden; }
 
 #pm_root .pm_body {
     display: flex;
@@ -122,110 +114,287 @@
     margin-top: 6px;
     padding: 10px;
     border: 1px solid var(--pm-border);
-    border-radius: 16px;
-    background: color-mix(in srgb, var(--pm-tint) 80%, transparent);
-    backdrop-filter: blur(14px);
+    border-radius: 22px;
+    background: var(--pm-surface);
     -webkit-backdrop-filter: blur(14px);
+    backdrop-filter: blur(14px);
 }
 
-#pm_root .pm_row {
-    display: flex;
-    gap: 8px;
+#pm_root .pm_body > * { flex: none; }
+#pm_root .pm_head { display: flex; align-items: center; gap: 8px; }
+#pm_tip { flex: 1; line-height: 1.4; }
+
+#pm_warn {
+    padding: 8px 12px;
+    border: 2px dashed var(--pm-accent);
+    border-radius: 14px;
+    font-weight: 700;
+    text-align: center;
 }
 
+#pm_root .pm_row { display: flex; gap: 8px; }
 #pm_root .pm_row .pm_btn { flex: 1; }
-#pm_root .pm_row #pm_tap { flex: 2; }
+#pm_root .pm_row #pm_tap { flex: 2; min-height: 54px; }
 
 /* ─── Timing bar ─── */
-#pm_game {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
+#pm_game { display: flex; flex-direction: column; gap: 6px; }
+#pm_root .pm_game_head { display: flex; justify-content: space-between; gap: 8px; }
+#pm_dots { flex: none; color: var(--pm-text); letter-spacing: 2px; }
+#pm_root .pm_barwrap { padding: 22px 4px 4px; position: relative; }
+
+#pm_pop {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    text-align: center;
+    font-weight: 800;
+    line-height: 20px;
 }
+
+#pm_pop[data-grade] { animation: pm_bounce 0.35s ease; }
+#pm_pop[data-grade="perfect"] { font-size: 1.25em; text-shadow: 0 0 8px var(--pm-accent); }
+#pm_pop[data-grade="miss"] { opacity: 0.75; }
 
 #pm_root .pm_bar {
     position: relative;
-    height: 22px;
-    margin: 0 4px;
+    height: 24px;
     border: 1px solid var(--pm-border);
-    border-radius: 999px;
+    border-radius: 12px;
     background: color-mix(in srgb, var(--pm-text) 10%, var(--pm-tint));
 }
 
-#pm_root .pm_zone {
-    position: absolute;
-    top: 0;
-    bottom: 0;
-    background: color-mix(in srgb, var(--pm-accent) 45%, transparent);
-    border-inline: 2px solid var(--pm-accent);
-}
+#pm_zone, #pm_core { position: absolute; top: 0; bottom: 0; }
+#pm_zone { background: color-mix(in srgb, var(--pm-accent) 35%, transparent); border-inline: 1px solid var(--pm-accent); }
+#pm_core { background: var(--pm-accent); }
 
 #pm_needle {
     position: absolute;
     top: -4px;
     bottom: -4px;
     left: 0;
-    width: 5px;
-    margin-left: -2.5px;
-    border-radius: 3px;
+    width: 4px;
+    margin-left: -2px;
+    border-radius: 2px;
     background: var(--pm-text);
-    box-shadow: 0 0 0 1px var(--pm-tint), 0 0 10px var(--pm-accent);
+    box-shadow: 0 0 0 1px var(--pm-tint), 0 0 8px var(--pm-accent);
 }
 
-#pm_stats {
+/* ─── เกจ ─── */
+#pm_stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+
+#pm_root .pm_gauge {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    gap: 2px;
     text-align: center;
-    font-size: 0.85em;
 }
 
-#pm_root .pm_intensity_row {
+#pm_root .pm_gauge_name { font-size: 0.75em; line-height: 1.25; }
+
+.pm_meter {
+    height: 6px;
+    overflow: hidden;
+    border-radius: 3px;
+    background: color-mix(in srgb, var(--pm-text) 18%, transparent);
+}
+
+.pm_meter i { display: block; height: 100%; background: var(--pm-accent); transition: width 0.3s; }
+
+.pm_float {
+    position: absolute;
+    top: -6px;
+    right: 4px;
+    font-weight: 800;
+    pointer-events: none;
+    text-shadow: 0 0 4px var(--pm-tint);
+    animation: pm_rise 0.9s ease-out forwards;
+}
+
+@keyframes pm_rise { from { opacity: 1; transform: translateY(6px); } to { opacity: 0; transform: translateY(-14px); } }
+@keyframes pm_bounce { 0% { transform: scale(0.6); } 60% { transform: scale(1.15); } 100% { transform: scale(1); } }
+
+/* ─── หน้าตั้งค่า (ไม่กำหนด display ให้ .inline-drawer-content) ─── */
+#pm_settings .pm_wrap { display: flex; flex-direction: column; gap: 10px; padding-top: 8px; }
+
+#pm_settings .pm_seg { display: flex; align-self: flex-end; gap: 4px; padding: 3px; border: 1px solid var(--pm-border); border-radius: 26px; }
+#pm_settings .pm_seg .pm_btn:not([aria-pressed="true"]) { border-color: transparent; }
+
+#pm_settings .pm_card {
+    position: relative;
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: 12px;
+    width: 100%;
+    min-height: 58px;
+    padding: 8px 14px;
+    border-radius: 22px;
+    text-align: left;
 }
 
-#pm_root .pm_level {
-    flex: 1;
-    min-width: 0;
-    height: 44px;
+#pm_settings .pm_stepper { cursor: default; gap: 8px; }
+
+#pm_settings .pm_icon {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    background: var(--pm-accent);
+    /* ขาว + เงาดำ อ่านออกไม่ว่าสีเน้นของธีมจะอ่อนหรือเข้ม */
+    color: #fff;
+    text-shadow: 0 0 2px #000, 0 0 3px #000;
+}
+
+#pm_settings .pm_card_text { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.35; }
+#pm_settings .pm_card_text small { opacity: 0.8; }
+
+#pm_settings .pm_switch input { position: absolute; width: 1px; height: 1px; margin: 0; opacity: 0; appearance: none; }
+
+#pm_settings .pm_track {
+    flex: none;
+    position: relative;
+    width: 46px;
+    height: 26px;
+    border: 2px solid var(--pm-text);
+    border-radius: 13px;
+    opacity: 0.65;
+}
+
+#pm_settings .pm_track::after {
+    content: "";
+    position: absolute;
+    top: 3px;
+    left: 3px;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: var(--pm-text);
+    transition: transform 0.2s;
+}
+
+#pm_settings .pm_switch input:checked + .pm_track {
+    opacity: 1;
+    border-color: var(--pm-accent);
+    background: color-mix(in srgb, var(--pm-accent) 45%, transparent);
+}
+
+#pm_settings .pm_switch input:checked + .pm_track::after { transform: translateX(20px); }
+#pm_settings .pm_switch input:focus-visible + .pm_track { outline: 2px solid var(--pm-text); outline-offset: 2px; }
+
+#pm_settings #pm_step_value { min-width: 2ch; text-align: center; font-size: 1.2em; font-weight: 800; }
+
+#pm_settings .pm_live { padding: 10px 14px; border: 1px solid var(--pm-border); border-radius: 20px; background: var(--pm-surface); }
+#pm_settings .pm_live .pm_meter { margin-top: 6px; }
+
+#pm_settings .pm_fold > summary { display: flex; align-items: center; gap: 8px; padding: 8px 16px; border-radius: 22px; font-weight: 700; list-style: none; }
+#pm_settings .pm_fold > summary::-webkit-details-marker { display: none; }
+#pm_settings .pm_fold > summary::after { content: "▾"; margin-left: auto; }
+#pm_settings .pm_fold[open] > summary::after { content: "▴"; }
+
+#pm_settings .pm_fold_body {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    margin-top: 6px;
+    padding: 12px;
+    border: 1px solid var(--pm-border);
+    border-radius: 20px;
+}
+
+#pm_settings .pm_field { display: flex; flex-direction: column; gap: 6px; margin: 0; }
+#pm_settings .pm_field_head { display: flex; align-items: center; gap: 6px; font-weight: 700; }
+#pm_settings .pm_help[hidden] { display: none; }
+
+#pm_settings .pm_wrap textarea,
+#pm_settings .pm_wrap input[type="text"] {
+    width: 100%;
+    min-height: 44px;
     margin: 0;
-    accent-color: var(--pm-accent);
-    touch-action: manipulation;
+    padding: 10px 12px;
+    border: 1px solid var(--pm-border);
+    border-radius: 16px;
+    background: var(--pm-surface);
+    color: var(--pm-text);
+    font: inherit;
+    resize: vertical;
 }
 
-#pm_root .pm_level_text {
-    min-width: 2ch;
-    font-weight: 700;
-    text-align: center;
-}
+#pm_settings .pm_chips { display: flex; flex-wrap: wrap; gap: 6px; }
+#pm_settings .pm_vars { display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; margin: 0; }
+#pm_settings .pm_vars dd { margin: 0; }
 
-/* ─── จอแคบ ─── */
+/* กันธีมแต่ง slider จนผิดรูป */
+#pm_root input[type="range"],
+#pm_settings input[type="range"],
+#pm_root input[type="range"]::-webkit-slider-thumb,
+#pm_settings input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; }
+
+.pm_manual { text-align: left; }
+.pm_manual ul { margin: 4px 0 12px; padding-left: 20px; }
+
 @media (max-width: 480px) {
     #pm_root { padding: 3px 4px; }
-    #pm_root .pm_body { max-height: 40vh; max-height: 40dvh; padding: 8px; }
-    #pm_root .pm_btn { padding: 8px 12px; }
+    #pm_root .pm_body { padding: 8px; }
+    #pm_root .pm_btn { padding: 6px 10px; }
+    #pm_root .pm_round { padding: 0; }
+    #pm_settings .pm_card { gap: 8px; padding: 8px 10px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
     #pm_sheet,
-    #pm_root.pm_open #pm_sheet { transition: none; }
-    #pm_root .pm_btn:active { transform: none; }
+    #pm_root.pm_open #pm_sheet,
+    #pm_root .pm_arrow,
+    .pm_meter i,
+    #pm_settings .pm_track::after { transition: none; }
+    #pm_pop[data-grade] { animation: none; }
+    .pm_float { animation: none; }
 }
 
-/* ─── หน้าตั้งค่า ─── */
-/* ไม่กำหนด display ให้ .inline-drawer-content เพื่อให้พับ drawer ได้ตามปกติ */
-#pm_settings .inline-drawer-content > * { margin-bottom: 8px; }
-#pm_settings label { display: block; }
-
-#pm_settings .checkbox_label {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    min-height: 44px;
-    touch-action: manipulation;
+/* ═══ จัดสัดส่วนตามรูปอ้างอิง ═══ */
+#pm_settings {
+    --pm-line: color-mix(in srgb, var(--pm-accent) 45%, var(--pm-border));
+    --pm-fill: color-mix(in srgb, var(--pm-text) 9%, var(--pm-surface));
 }
+#pm_settings .pm_wrap { gap: 12px; }
 
-#pm_settings .text_pole { width: 100%; }
-#pm_settings textarea.text_pole { min-height: 70px; resize: vertical; }
-#pm_settings small { opacity: 0.75; }
-#pm_settings .pm_level,
-#pm_reset { min-height: 44px; touch-action: manipulation; }
+/* ปุ่มเลือกความยาก: แคปซูลแยกชิ้น ตัวที่เลือกมีขอบหนา */
+#pm_settings .pm_seg { gap: 8px; padding: 0; border: 0; }
+#pm_settings .pm_seg .pm_btn { min-height: 48px; min-width: 76px; border-radius: 999px; border-color: var(--pm-line); }
+#pm_settings .pm_seg .pm_btn:not([aria-pressed="true"]) { border-color: var(--pm-line); background: transparent; }
+#pm_settings .pm_seg .pm_btn[aria-pressed="true"] { border-width: 4px; box-shadow: none; }
+
+/* การ์ดแคปซูล + ไอคอนวงกลมใหญ่ */
+#pm_settings .pm_card,
+#pm_settings .pm_fold > summary {
+    min-height: 74px;
+    padding: 10px 18px 10px 11px;
+    border-color: var(--pm-line);
+    border-radius: 40px;
+    background: var(--pm-fill);
+}
+#pm_settings .pm_card { gap: 16px; }
+#pm_settings .pm_icon { width: 52px; height: 52px; font-size: 1.35em; color: var(--pm-on-accent, #fff); text-shadow: none; }
+#pm_settings .pm_card_text b { font-size: 1.08em; }
+#pm_settings .pm_fold > summary { gap: 16px; }
+#pm_settings .pm_stepper { gap: 8px; }
+
+/* สถานะ: ข้อความ + หลอด ไม่มีกรอบ */
+#pm_settings .pm_live { padding: 0; border: 0; border-radius: 0; background: none; }
+#pm_settings .pm_live .pm_meter { height: 9px; border-radius: 5px; }
+
+/* หัวข้อย่อยพร้อมวงกลม ? */
+#pm_settings .pm_section { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 1.08em; }
+#pm_settings .pm_q { background: none; border: 0; box-shadow: none; }
+#pm_settings .pm_q i { font-size: 22px; }
+
+/* กล่องข้อความและชิป */
+#pm_settings .pm_fold_body { padding: 14px 4px 4px; border: 0; }
+#pm_settings .pm_wrap textarea,
+#pm_settings .pm_wrap input[type="text"] { border-color: transparent; border-radius: 12px; background: var(--pm-fill); }
+#pm_settings .pm_chips { gap: 8px; }
+#pm_settings .pm_chip { min-height: 48px; border-radius: 999px; border-color: var(--pm-line); background: transparent; }
+#pm_settings .pm_note { opacity: 0.8; line-height: 1.4; }
