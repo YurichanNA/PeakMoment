@@ -7,14 +7,14 @@
     const DEFAULTS = {
         enabled: true,
         confirm: false,
-        holdMode: false,
+        holdMode: true,          // เปิดโหมดรอเป็นค่าเริ่มต้น → เล่นแบบเกมมากขึ้น
         useIntensity: true,
-        intensity: 5,
-        buttonLabel: 'ฉันก็ใกล้แล้ว',
-        triggers: "ใกล้แล้ว\nใกล้ถึงแล้ว\nเกือบแล้ว\nเกือบถึงแล้ว\nทนไม่ไหว\nจะไม่ไหวแล้ว\ni'm close\ni am close\nalmost there\nso close\ncan't hold",
-        replies: 'ฉันก็ใกล้แล้ว...\nฉันก็เกือบแล้วเหมือนกัน\nรอด้วย ไปพร้อมกันนะ',
-        actions: 'ขยับเข้าไปใกล้ขึ้นอีก\nจับมือไว้แน่น\nสบตาโดยไม่พูดอะไร\nกระซิบข้างหู\nหยุดนิ่งครู่หนึ่งเพื่อหายใจ',
-        transitions: 'เวลาผ่านไปครู่หนึ่ง...\nบรรยากาศรอบตัวค่อยๆ เปลี่ยนไป\nหลังความเงียบสั้นๆ...',
+        intensity: 6,
+        buttonLabel: 'ฉันก็ใกล้แล้ว 🔥',
+        triggers: "ใกล้แล้ว\nใกล้ถึงแล้ว\nเกือบแล้ว\nเกือบถึงแล้ว\nทนไม่ไหว\nจะไม่ไหวแล้ว\nใกล้เสร็จ\nใกล้ cum\nจะเสร็จ\ni'm close\ni am close\nalmost there\nso close\ncan't hold\nabout to cum\ngoing to cum",
+        replies: 'ฉันก็ใกล้แล้ว...\nฉันก็เกือบแล้วเหมือนกัน\nรอด้วย ไปพร้อมกันนะ\nอย่าหยุดนะ ฉันเกือบแล้ว\nฉันทนไม่ไหวเหมือนกันแล้ว',
+        actions: 'ขยับเข้าไปลึกขึ้นอีก\nจับเอวไว้แน่น\nเร่งจังหวะขึ้น\nช้าลงแล้วบดวน\nกระซิบข้างหูว่าใกล้แล้ว\nจูบคอแรง ๆ\nหยุดนิ่งแล้วดันเข้าสุด',
+        transitions: 'เวลาผ่านไปครู่หนึ่ง เสียงหายใจดังขึ้น...\nจังหวะเริ่มเร่งขึ้นโดยไม่ทันตั้งตัว\nบรรยากาศรอบตัวร้อนระอุขึ้นทันที\nหลังความเงียบสั้น ๆ ทั้งคู่ก็ขยับอีกครั้ง',
     };
 
     let settings;
@@ -48,12 +48,12 @@
         const parts = [];
         if (settings.enabled) {
             if (settings.useIntensity) {
-                parts.push(`Scene intensity: ${settings.intensity}/10 (1 = very calm and slow, 10 = extremely intense). Match the pacing and emotion to this level.`);
+                parts.push(`Scene intensity: ${settings.intensity}/10. 1 = slow and teasing, 5 = normal, 10 = extremely intense and rough. Match pacing, breathing, and dirty talk to this level.`);
             }
             if (released) {
-                parts.push("The user has signalled they are ready. The character may now let the scene reach its peak.");
+                parts.push("The user has signalled they are also close. The character can now fully reach climax together with the user. Describe it vividly.");
             } else if (settings.holdMode) {
-                parts.push("Do not let the scene reach its peak yet. The character may get close and say so, but holds back and waits for the user's signal. Never write the user's actions.");
+                parts.push("HOLD MODE ACTIVE: The character may get very close and say they are almost there, but must NOT finish yet. They hold back, tremble, beg, or tease while waiting for the user's signal. Never write the user's actions or dialogue.");
             }
         }
         // position 1 = แทรกในแชท, depth 0 = ล่าสุด, scan = false, role 0 = system
@@ -111,13 +111,19 @@
           <div id="pm_root">
             <button id="pm_peak" type="button" style="display:none"></button>
             <details id="pm_panel">
-              <summary>แผงควบคุมฉาก (ระดับ <span class="pm_level_text"></span>)</summary>
-              <input type="range" class="pm_level" min="1" max="10" aria-label="ความเข้มข้น">
-              <div class="pm_row">
-                <button type="button" class="menu_button" data-pm="down">ลดความรุนแรง</button>
-                <button type="button" class="menu_button" data-pm="up">เพิ่มความรุนแรง</button>
-                <button type="button" class="menu_button" data-pm="action">สุ่มท่าทาง</button>
-                <button type="button" class="menu_button" data-pm="transition">ข้อความเปลี่ยนผ่าน</button>
+              <summary>แผงควบคุมฉาก · ระดับ <span class="pm_level_text"></span></summary>
+              <div class="pm_body">
+                <div class="pm_intensity_row">
+                  <label>ความเข้มข้น</label>
+                  <input type="range" class="pm_level" min="1" max="10" aria-label="ความเข้มข้น">
+                  <span class="pm_level_text"></span>
+                </div>
+                <div class="pm_row">
+                  <button type="button" class="menu_button" data-pm="down">↓ ลดความรุนแรง</button>
+                  <button type="button" class="menu_button" data-pm="up">↑ เพิ่มความรุนแรง</button>
+                  <button type="button" class="menu_button" data-pm="action">สุ่มท่าทาง</button>
+                  <button type="button" class="menu_button" data-pm="transition">ข้อความเปลี่ยนผ่าน</button>
+                </div>
               </div>
             </details>
           </div>`);
@@ -133,27 +139,34 @@
 
     function buildSettingsUI() {
         const check = (key, label) => `<label class="checkbox_label"><input type="checkbox" data-key="${key}"> ${label}</label>`;
-        const field = (key, label) => `<label>${label}</label><textarea class="text_pole" rows="4" data-key="${key}"></textarea>`;
+        const field = (key, label) => `<label>${label}</label><textarea class="text_pole" rows="3" data-key="${key}"></textarea>`;
         $('#extensions_settings2').append(`
           <div id="pm_settings" class="inline-drawer">
             <div class="inline-drawer-toggle inline-drawer-header">
-              <b>Peak Moment</b>
+              <b>✦ Peak Moment</b>
               <div class="inline-drawer-icon fa-solid fa-circle-chevron-down down"></div>
             </div>
             <div class="inline-drawer-content">
-              ${check('enabled', 'เปิดใช้งาน')}
-              ${check('confirm', 'ยืนยันก่อนส่ง')}
-              ${check('holdMode', 'โหมดรอ (ให้ AI รอจนกว่าจะกดปุ่ม)')}
-              ${check('useIntensity', 'ส่งระดับความเข้มข้นให้ AI')}
-              <label>ความเข้มข้น: <span class="pm_level_text"></span></label>
+              <div style="display:flex;flex-direction:column;gap:6px;margin-bottom:4px;">
+                ${check('enabled', 'เปิดใช้งาน')}
+                ${check('confirm', 'ยืนยันก่อนส่ง')}
+                ${check('holdMode', 'โหมดรอ (AI ห้ามเสร็จจนกว่าจะกดปุ่ม)')}
+                ${check('useIntensity', 'ส่งระดับความเข้มข้นให้ AI')}
+              </div>
+
+              <label>ความเข้มข้น: <span class="pm_level_text" style="font-weight:700;"></span></label>
               <input type="range" class="pm_level" min="1" max="10">
-              <label>ข้อความบนปุ่ม</label><input type="text" class="text_pole" data-key="buttonLabel">
-              <small>รายการด้านล่าง: หนึ่งบรรทัดต่อหนึ่งรายการ</small>
+
+              <label>ข้อความบนปุ่ม</label>
+              <input type="text" class="text_pole" data-key="buttonLabel">
+
+              <small>รายการด้านล่าง: หนึ่งบรรทัด = หนึ่งรายการ</small>
               ${field('triggers', 'คำที่ใช้ตรวจจับ')}
               ${field('replies', 'ข้อความสุ่มเมื่อกดปุ่ม')}
               ${field('actions', 'ท่าทางสุ่ม')}
               ${field('transitions', 'ข้อความเปลี่ยนผ่าน')}
-              <button type="button" class="menu_button" id="pm_reset">คืนค่าเริ่มต้น</button>
+
+              <button type="button" class="menu_button" id="pm_reset">↺ คืนค่าเริ่มต้น</button>
             </div>
           </div>`);
 
