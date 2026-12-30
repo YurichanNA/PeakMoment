@@ -429,3 +429,15 @@
 @keyframes pm_sweep { from { left: 0; } to { left: 100%; } }
 @keyframes pm_sweep_uneven { 0% { left: 0; } 35% { left: 55%; } 60% { left: 65%; } 100% { left: 100%; } }
 @media (prefers-reduced-motion: reduce) { .pm_demo_needle { animation: none; left: 50%; } }
+
+/* ─── ข้อความปลดล็อก ─── */
+#pm_unlocked {
+    padding: 10px 12px;
+    border: 2px solid var(--pm-accent);
+    border-radius: 14px;
+    background: color-mix(in srgb, var(--pm-accent) 14%, transparent);
+    color: var(--pm-text);
+    text-align: center;
+    font-weight: 700;
+    line-height: 1.4;
+}

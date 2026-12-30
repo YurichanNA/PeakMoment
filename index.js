@@ -4,7 +4,7 @@
     const ctx = () => SillyTavern.getContext();
 
     const PHASE = Object.freeze({ IDLE: 'IDLE', BUILD: 'BUILD', HOLD: 'HOLD', RELEASE: 'RELEASE', AFTERGLOW: 'AFTERGLOW' });
-    const PHASE_LABEL = { IDLE: 'พร้อม', BUILD: 'กำลังสร้างจังหวะ', HOLD: 'รอสัญญาณ', RELEASE: 'จุดพีค', AFTERGLOW: 'ช่วงผ่อน' };
+    const PHASE_LABEL = { IDLE: 'พร้อม', BUILD: 'กำลังเฝ้าดูฉาก', HOLD: 'รอสัญญาณ', RELEASE: 'จุดพีค', AFTERGLOW: 'ช่วงผ่อน' };
     const AFTERGLOW_TURNS = 2;
     const SEND_TIMEOUT_MS = 4000;
     const BEATS = 3;
@@ -39,7 +39,7 @@
         stopLabel: '■ จบฉาก',
         buttonLabel: 'ส่งสัญญาณ',
         tapLabel: 'หยุดจังหวะ',
-        skipLabel: 'Skip / Auto',
+        skipLabel: 'ข้ามแล้วปล่อยเลย',
         difficulty: 'normal',
         triggers: 'ใกล้ถึงจุดพีคแล้ว\nalmost at the peak',
         replies: 'พร้อมแล้ว ไปต่อได้เลย\nถึงเวลาแล้ว',
@@ -58,6 +58,7 @@
 
     // ค่าตัวอย่างของ v2 ที่ยังไม่ได้แก้ จะถูกแทนด้วยค่าเริ่มต้นใหม่
     const OLD_DEFAULTS = {
+        skipLabel: 'Skip / Auto',
         triggers: '[ใกล้ถึงจุดพีค]\nalmost at the peak',
         replies: '[สัญญาณจากผู้ใช้ 1]\n[สัญญาณจากผู้ใช้ 2]',
         actions: '[ท่าทาง 1]\n[ท่าทาง 2]',
@@ -78,7 +79,7 @@
         release: null,    // 'pending' หรือข้อความผู้ใช้ที่ส่งสัญญาณ
         result: null,     // { grades, msg } คอมโบของเทิร์น
         zone: 50,         // กึ่งกลางโซนเป้าหมาย (%)
-        skipped: false,
+        unlocked: false,  // HOLD: ผ่านมินิเกมแล้ว ข้อความถัดไปจะเป็นสัญญาณ
         stats: { sync: 50, tension: 30, composure: 70 },
     });
 
@@ -98,7 +99,11 @@
     // ───────── 3) การตรวจจับ ─────────
     const INLINE_TAGS = new Set(['A', 'B', 'BR', 'EM', 'FONT', 'I', 'MARK', 'Q', 'SMALL', 'SPAN', 'STRONG', 'U', 'P']);
 
-    function cleanText(raw) {
+    const STATUS_NAME = /(^|[-_\s])(status|stats?|hud|infobox|panel)($|[-_\s])|สถานะ/i;
+    const isStatusBox = (el) => [el.tagName, el.getAttribute('class'), el.id].some(v => v && STATUS_NAME.test(v));
+
+    // ปกติจะตัดเฉพาะกล่องท้ายที่ชื่อบอกว่าเป็นสถานะ; dropTail = ลองตัดกล่องท้ายทุกชนิด
+    function cleanText(raw, dropTail = false) {
         const noCode = String(raw)
             .replace(/(```|~~~)[\s\S]*?(\1|$)/g, ' ')
             .replace(/`[^`\n]*`/g, ' ');
@@ -106,11 +111,11 @@
         const body = new DOMParser().parseFromString(noCode, 'text/html').body;
         body.querySelectorAll('style, script, pre, code, details, table, template').forEach(el => el.remove());
 
-        // ตัดกล่องสถานะท้ายข้อความ (เฉพาะเมื่อยังมีเนื้อความอยู่ก่อนหน้า)
         for (;;) {
             const nodes = [...body.childNodes].filter(n => n.nodeType !== 8 && n.textContent.trim());
             const tail = nodes.at(-1);
             if (nodes.length < 2 || tail.nodeType !== 1 || INLINE_TAGS.has(tail.tagName)) break;
+            if (!dropTail && !isStatusBox(tail)) break;
             tail.remove();
         }
         body.querySelectorAll('br').forEach(el => el.replaceWith('\n'));
@@ -118,12 +123,14 @@
     }
 
     function isPeak(text) {
-        const tail = normalize(cleanText(text)).slice(-600);
+        // ตรวจทั้งแบบเก็บกล่องท้าย และแบบตัดออก เนื้อความในแท็กจึงไม่หาย และกล่องสถานะไม่บังคำ
+        const tails = [false, true].map(drop => normalize(cleanText(text, drop)).slice(-600));
         return lines(settings.triggers).some(phrase => {
             const p = normalize(phrase);
             const escaped = p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
             const guard = /close$/.test(p) ? '(?!\\s+to\\b)(?!\\w)' : '';
-            return new RegExp(escaped + guard, 'u').test(tail);
+            const re = new RegExp(escaped + guard, 'u');
+            return tails.some(t => re.test(t));
         });
     }
 
@@ -157,6 +164,9 @@
             // ข้อความสัญญาณถูกลบ → กลับไปก่อน RELEASE
             if (typeof scene.release === 'object' && scene.release && !ctx().chat.includes(scene.release)) scene.release = null;
             detect();
+            const { phase } = derive();
+            if (phase === PHASE.BUILD) scene.unlocked = false;
+            if (phase === PHASE.HOLD && !settings.minigame) scene.unlocked = true;
             applyPrompt();
         }
         render();
@@ -187,10 +197,7 @@
 
         const parts = [ADULT_GUARD];
         if (settings.useIntensity) parts.push(fill(settings.promptIntensity, { level: settings.intensity }));
-        if (phase === PHASE.BUILD) {
-            parts.push(settings.promptBuild);
-            if (settings.holdMode) parts.push(settings.promptHold);
-        }
+        if (phase === PHASE.BUILD) parts.push(settings.promptBuild);
         if (phase === PHASE.HOLD) parts.push(settings.holdMode ? settings.promptHold : settings.promptBuild);
         if (phase === PHASE.RELEASE) parts.push(settings.promptRelease);
         if (phase === PHASE.AFTERGLOW) parts.push(fill(settings.promptAfter, { left }));
@@ -205,7 +212,7 @@
                 parts.push(fill(onBeat ? settings.promptHit : settings.promptMiss, vars));
                 if (combo === BEATS) parts.push(fill(settings.promptCombo, vars));
             }
-            if (overwhelmed) parts.push(fill(settings.promptOverwhelmed, vars));
+            if (overwhelmed && phase !== PHASE.AFTERGLOW) parts.push(fill(settings.promptOverwhelmed, vars));
         }
         return `[${parts.filter(Boolean).join(' ')}]`;
     }
@@ -219,7 +226,7 @@
         const box = $('#send_textarea');
         if (scene.release) return;
         if (generating) return toastr.warning('กรุณารอให้ตอบเสร็จก่อน');
-        if (String(box.val()).trim()) return toastr.warning('มีข้อความค้างในช่องพิมพ์ กรุณาส่งหรือลบก่อน');
+        if (String(box.val()).trim()) return toastr.warning('มีข้อความค้างอยู่ กดปุ่มส่งของแชทได้เลยเพื่อปลดล็อกด้วยข้อความนั้น');
         const message = pick(settings.replies);
         if (!message) return toastr.warning('ยังไม่มีข้อความในรายการสุ่ม');
 
@@ -321,6 +328,7 @@
 
         if (!scene.result || scene.result.msg !== null) scene.result = { grades: [], msg: null };
         scene.result.grades.push(grade);
+        if (scene.result.grades.length >= BEATS) scene.unlocked = true;
 
         const changes = {};
         for (const [key, d] of Object.entries(GRADES[grade].delta)) {
@@ -369,9 +377,9 @@
             <b>5 เฟส</b>
             <ul>
               <li><b>IDLE</b> ยังไม่เริ่มฉาก ไม่มีการส่ง prompt</li>
-              <li><b>BUILD</b> กำลังสร้างจังหวะ</li>
-              <li><b>HOLD</b> รอสัญญาณจากคุณ</li>
-              <li><b>RELEASE</b> ส่งสัญญาณแล้ว รอคำตอบ</li>
+              <li><b>BUILD</b> เฝ้าดูเฉย ๆ ไม่เบรก AI</li>
+              <li><b>HOLD</b> เจอคำแล้ว มินิเกมเด้ง เล่นครบหรือกดข้ามเพื่อปลดล็อก แล้วพิมพ์ส่งเองหรือกดสุ่มส่ง</li>
+              <li><b>RELEASE</b> ข้อความแรกหลังปลดล็อกคือสัญญาณ รอคำตอบ</li>
               <li><b>AFTERGLOW</b> ช่วงผ่อน ${AFTERGLOW_TURNS} เทิร์น แล้วกลับ IDLE เอง</li>
             </ul>
             <b>ค่าในเกม (0–100)</b>
@@ -430,8 +438,9 @@
                 <button type="button" id="pm_help" class="pm_btn pm_round" aria-label="เปิดคู่มือ">?</button>
               </div>
               <div id="pm_warn" role="status">⚠ หลุดจังหวะ (Overwhelmed)</div>
+              <div id="pm_unlocked" role="status">ปลดล็อกแล้ว! พิมพ์บรรยายเองแล้วกดส่งปกติได้เลย หรือกดปุ่มด้านล่างเพื่อสุ่มส่ง</div>
               ${stacked('pm_signal', '', 'ส่งทันที', 'pm_primary')}
-              ${stacked('pm_mark', 'เข้าช่วงรอสัญญาณ', 'กดเองกรณีไม่จับคำ')}
+              ${stacked('pm_mark', 'เรียกมินิเกมเลย', 'กดเองกรณีไม่จับคำ')}
               <div id="pm_game">
                 <div class="pm_game_head">
                   <small>แตะเมื่อเข็มตรงแกนสี (Space)</small>
@@ -466,7 +475,7 @@
         $('#pm_signal').on('click', onSignal);
         $('#pm_mark').on('click', () => { scene.hold = 'manual'; sync(); });
         $('#pm_tap').on('pointerdown', (e) => { e.preventDefault(); stopTiming(); });
-        $('#pm_skip').on('click', () => { scene.skipped = true; stopGame(); sync(); });
+        $('#pm_skip').on('click', () => { scene.unlocked = true; stopGame(); sync(); });
         $('#pm_root [data-pm]').on('click', function () {
             insertText(pick(this.dataset.pm === 'action' ? settings.actions : settings.transitions));
         });
@@ -475,11 +484,11 @@
 
     function tipFor(phase, left) {
         if (phase === PHASE.BUILD) return settings.minigame
-            ? 'เล่นมินิเกมคุมจังหวะก่อนส่งข้อความ หรือกดปุ่มลัดถ้าจะเข้าช่วงรอเลย'
-            : 'ส่งข้อความได้ตามปกติ หรือกดปุ่มลัดถ้าจะเข้าช่วงรอเลย';
-        if (phase === PHASE.HOLD) return settings.minigame
-            ? 'ถึงช่วงรอสัญญาณแล้ว กดปุ่มส่งสัญญาณเพื่อไปต่อ หรือเล่นมินิเกมประคองจังหวะ'
-            : 'ถึงช่วงรอสัญญาณแล้ว กดปุ่มส่งสัญญาณเพื่อไปต่อ';
+            ? 'กำลังเฝ้าดูฉาก พอ AI ใกล้ถึงจุดพีค มินิเกมจะเด้งขึ้นมาเอง'
+            : 'กำลังเฝ้าดูฉาก พอ AI ใกล้ถึงจุดพีค จะปลดล็อกให้เอง';
+        if (phase === PHASE.HOLD) return scene.unlocked
+            ? 'ตาคุณแล้ว'
+            : `เล่นให้ครบ ${BEATS} จังหวะ หรือกดข้าม เพื่อปลดล็อก`;
         if (phase === PHASE.RELEASE) return 'ส่งสัญญาณแล้ว รอคำตอบของเทิร์นนี้';
         if (phase === PHASE.AFTERGLOW) return `ช่วงผ่อนจังหวะ เหลือ ${left} เทิร์นก่อนปิดฉากอัตโนมัติ`;
         return '';
@@ -497,15 +506,16 @@
         $('#pm_toggle').attr('aria-expanded', String(active && open)).prop('disabled', !active);
         $('#pm_scene').text(active ? settings.stopLabel : settings.startLabel);
         $('#pm_tip').text(tipFor(phase, left));
-        $('#pm_signal').toggle(phase === PHASE.HOLD).find('.pm_label').text(settings.buttonLabel);
+        const unlocked = phase === PHASE.HOLD && scene.unlocked;
+        $('#pm_unlocked').toggle(unlocked);
+        $('#pm_signal').toggle(unlocked).find('.pm_label').text(settings.buttonLabel);
         $('#pm_mark').toggle(phase === PHASE.BUILD);
         $('#pm_tap').text(settings.tapLabel);
         $('#pm_skip').text(settings.skipLabel);
 
         const done = beatIndex() >= BEATS;
-        const eligible = settings.minigame && !generating && !scene.skipped
-            && (phase === PHASE.BUILD || phase === PHASE.HOLD);
-        const show = eligible && (!done || Boolean(game.timer));
+        const eligible = settings.minigame && !generating && phase === PHASE.HOLD;
+        const show = eligible && ((!scene.unlocked && !done) || Boolean(game.timer));
         $('#pm_game').toggle(show);
         $('#pm_dots').text(Array.from({ length: BEATS }, (_, i) => (i < beatIndex() ? '●' : '○')).join(' '))
             .attr('aria-label', `จังหวะที่ทำแล้ว ${beatIndex()} จาก ${BEATS}`);
@@ -519,7 +529,8 @@
             gauge.children('b').text(scene.stats[key]);
             gauge.find('i').css('width', `${scene.stats[key]}%`);
         }
-        $('#pm_warn').toggle(settings.minigame && scene.stats.composure === 0);
+        $('#pm_warn').toggle(settings.minigame && scene.stats.composure === 0
+            && phase !== PHASE.IDLE && phase !== PHASE.AFTERGLOW);
 
         const i = settings.intensity;
         $('#pm_live_text').text(`สถานะ: ${PHASE_LABEL[phase]} · ความเข้มข้น ${i} / 10`);
@@ -529,9 +540,9 @@
     // ───────── หน้าตั้งค่า ─────────
     const SWITCHES = [
         ['enabled', 'fa-power-off', 'เปิดใช้งาน', 'แสดงแถบควบคุมเหนือช่องพิมพ์'],
-        ['holdMode', 'fa-hourglass-half', 'โหมดรอสัญญาณ', 'ให้ AI รอคุณก่อนถึงจุดพีค'],
+        ['holdMode', 'fa-hourglass-half', 'โหมดรอสัญญาณ', 'เบรก AI เฉพาะตอนมินิเกมขึ้น จนกว่าคุณจะส่ง'],
         ['confirm', 'fa-check', 'ยืนยันก่อนส่ง', 'ถามอีกครั้งก่อนส่งสัญญาณ'],
-        ['minigame', 'fa-gamepad', 'มินิเกมคุมจังหวะ', 'คอมโบ 3 จังหวะ มีผลกับ prompt'],
+        ['minigame', 'fa-gamepad', 'มินิเกมคุมจังหวะ', 'เด้งเมื่อเจอคำ ปิดไว้ = ปลดล็อกทันที'],
         ['useIntensity', 'fa-gauge-high', 'ส่งความเข้มข้น', 'บอกระดับ 1–10 ให้ AI'],
     ];
 
@@ -633,6 +644,7 @@
                 <div class="pm_seg" role="group" aria-label="ความยากมินิเกม">
                   ${Object.entries(LEVELS).map(([key, l]) => `<button type="button" class="pm_btn" data-level="${key}">${l.label}</button>`).join('')}
                 </div>
+                <small class="pm_note">อยากเล่นชิล ๆ ให้เลือก “ปกติ”</small>
                 <button type="button" class="pm_card" id="pm_manual_btn">${icon('fa-question')}${cardText('อ่านคู่มือ', '5 เฟส ค่าในเกม และปุ่มต่าง ๆ')}</button>
                 <div class="pm_live">
                   <span id="pm_live_text"></span>
@@ -749,14 +761,13 @@
             if (scene.release === 'pending') {
                 clearTimeout(sendTimer);
                 scene.release = msg;
+            } else if (!scene.release && scene.unlocked && derive().phase === PHASE.HOLD) {
+                scene.release = msg; // พิมพ์เองหลังปลดล็อก = ส่งสัญญาณ
             }
             if (scene.result && scene.result.msg === null) scene.result.msg = msg;
-            scene.skipped = false;
             applyPrompt();
             render();
         });
-
-        eventSource.on(event_types.MESSAGE_RECEIVED, () => { scene.skipped = false; });
 
         for (const name of ['GENERATION_ENDED', 'GENERATION_STOPPED']) {
             eventSource.on(event_types[name], () => { generating = false; later(); });
