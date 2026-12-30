@@ -1,234 +1,231 @@
-/* ═══════════════════════════════════════════
-   Peak Moment – Theme-aware UI
-═══════════════════════════════════════════ */
+/* ═══ Peak Moment v2 – สีตามธีม SillyTavern ═══ */
 
 #pm_root {
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-    padding: 8px 10px 6px;
-    margin-bottom: 4px;
-}
+    --pm-accent: var(--SmartThemeQuoteColor, #c2185b);
+    --pm-accent2: var(--SmartThemeEmColor, #8e7cc3);
+    --pm-text: var(--SmartThemeBodyColor, #eee);
+    --pm-tint: var(--SmartThemeBlurTintColor, #222);
+    --pm-border: var(--SmartThemeBorderColor, rgba(127, 127, 127, 0.4));
+    --pm-surface: color-mix(in srgb, var(--pm-tint) 90%, var(--pm-text) 4%);
+    --pm-soft: color-mix(in srgb, var(--pm-text) 8%, transparent);
 
-/* ─── ปุ่ม Peak หลัก (ใช้สีจากธีม) ─── */
-#pm_peak {
     width: 100%;
-    min-height: 56px;
-    padding: 12px 16px;
+    box-sizing: border-box;
+    padding: 4px 6px;
+    color: var(--pm-text);
+    font-size: 0.92em;
+}
+
+#pm_root .pm_pill {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+#pm_root .pm_btn {
+    min-height: 44px;
+    min-width: 44px;
+    margin: 0;
+    padding: 8px 16px;
+    border: 1px solid var(--pm-border);
+    border-radius: 12px;
+    background: linear-gradient(var(--pm-soft), var(--pm-soft)), var(--pm-surface);
+    color: var(--pm-text);
+    font: inherit;
+    font-weight: 600;
+    line-height: 1.3;
     cursor: pointer;
-    font-size: 1.22em;
-    font-weight: 700;
-    letter-spacing: 0.3px;
-    color: var(--SmartThemeQuoteColor, #fff);
-    background: var(--SmartThemeQuoteColor, #c2185b);
-    border: 2px solid color-mix(in srgb, var(--SmartThemeQuoteColor, #c2185b) 70%, white);
-    border-radius: 14px;
-    box-shadow: 0 4px 14px color-mix(in srgb, var(--SmartThemeQuoteColor, #c2185b) 40%, transparent);
-    transition: transform 0.15s ease, box-shadow 0.15s ease, filter 0.15s;
-    animation: pm_pulse 1.7s ease-in-out infinite;
-    position: relative;
-    overflow: hidden;
+    touch-action: manipulation;
+    user-select: none;
+    -webkit-tap-highlight-color: transparent;
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
 }
 
-#pm_peak::before {
-    content: "";
-    position: absolute;
-    inset: 0;
-    background: linear-gradient(90deg, transparent, rgba(255,255,255,0.2), transparent);
-    transform: translateX(-100%);
-    animation: pm_shine 2.8s ease-in-out infinite;
-}
+#pm_root .pm_btn:active { transform: scale(0.98); }
 
-#pm_peak:hover {
-    transform: translateY(-2px);
-    filter: brightness(1.08);
-}
-
-#pm_peak:active {
-    transform: translateY(1px);
-    filter: brightness(0.95);
-}
-
-#pm_peak:focus-visible {
-    outline: 3px solid var(--SmartThemeBodyColor);
+#pm_root .pm_btn:focus-visible,
+#pm_root .pm_level:focus-visible {
+    outline: 2px solid var(--pm-text);
     outline-offset: 2px;
 }
 
-@keyframes pm_pulse {
-    0%, 100% { box-shadow: 0 4px 14px color-mix(in srgb, var(--SmartThemeQuoteColor, #c2185b) 40%, transparent); }
-    50%      { box-shadow: 0 4px 22px 5px color-mix(in srgb, var(--SmartThemeQuoteColor, #c2185b) 55%, transparent); }
+/* สีตัวอักษรใช้ BodyColor เสมอ ส่วนสีเน้นเป็นแค่พื้นผสมและขอบ จึงไม่กลืนกัน */
+#pm_root .pm_primary {
+    border: 2px solid var(--pm-accent);
+    background:
+        linear-gradient(color-mix(in srgb, var(--pm-accent) 22%, transparent), color-mix(in srgb, var(--pm-accent) 22%, transparent)),
+        var(--pm-surface);
+    box-shadow: 0 0 14px color-mix(in srgb, var(--pm-accent) 35%, transparent);
 }
 
-@keyframes pm_shine {
-    0%   { transform: translateX(-100%); }
-    55%  { transform: translateX(100%); }
-    100% { transform: translateX(100%); }
+/* ─── Pill ─── */
+#pm_root .pm_pill .pm_btn { border-radius: 999px; }
+
+#pm_root .pm_status {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+#pm_root .pm_dot {
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: var(--pm-border);
+}
+
+#pm_root:not([data-phase="IDLE"]) .pm_dot {
+    background: var(--pm-accent);
+    box-shadow: 0 0 8px var(--pm-accent);
+}
+
+#pm_root[data-phase="AFTERGLOW"] .pm_dot {
+    background: var(--pm-accent2);
+    box-shadow: 0 0 8px var(--pm-accent2);
+}
+
+#pm_root[data-phase="IDLE"] .pm_status {
+    background: transparent;
+    border-color: transparent;
+    cursor: default;
+    opacity: 0.75;
+}
+
+/* ─── Mini-sheet ─── */
+#pm_sheet {
+    display: grid;
+    grid-template-rows: 0fr;
+    visibility: hidden;
+    transition: grid-template-rows 0.25s ease, visibility 0s 0.25s;
+}
+
+#pm_root.pm_open #pm_sheet {
+    grid-template-rows: 1fr;
+    visibility: visible;
+    transition: grid-template-rows 0.25s ease;
+}
+
+#pm_root .pm_sheet_inner {
+    min-height: 0;
+    overflow: hidden;
+}
+
+#pm_root .pm_body {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    max-height: 45vh;
+    max-height: 45dvh;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    margin-top: 6px;
+    padding: 10px;
+    border: 1px solid var(--pm-border);
+    border-radius: 16px;
+    background: color-mix(in srgb, var(--pm-tint) 80%, transparent);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+}
+
+#pm_root .pm_row {
+    display: flex;
+    gap: 8px;
+}
+
+#pm_root .pm_row .pm_btn { flex: 1; }
+#pm_root .pm_row #pm_tap { flex: 2; }
+
+/* ─── Timing bar ─── */
+#pm_game {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+#pm_root .pm_bar {
+    position: relative;
+    height: 22px;
+    margin: 0 4px;
+    border: 1px solid var(--pm-border);
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--pm-text) 10%, var(--pm-tint));
+}
+
+#pm_root .pm_zone {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    background: color-mix(in srgb, var(--pm-accent) 45%, transparent);
+    border-inline: 2px solid var(--pm-accent);
+}
+
+#pm_needle {
+    position: absolute;
+    top: -4px;
+    bottom: -4px;
+    left: 0;
+    width: 5px;
+    margin-left: -2.5px;
+    border-radius: 3px;
+    background: var(--pm-text);
+    box-shadow: 0 0 0 1px var(--pm-tint), 0 0 10px var(--pm-accent);
+}
+
+#pm_stats {
+    text-align: center;
+    font-size: 0.85em;
+}
+
+#pm_root .pm_intensity_row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+#pm_root .pm_level {
+    flex: 1;
+    min-width: 0;
+    height: 44px;
+    margin: 0;
+    accent-color: var(--pm-accent);
+    touch-action: manipulation;
+}
+
+#pm_root .pm_level_text {
+    min-width: 2ch;
+    font-weight: 700;
+    text-align: center;
+}
+
+/* ─── จอแคบ ─── */
+@media (max-width: 480px) {
+    #pm_root { padding: 3px 4px; }
+    #pm_root .pm_body { max-height: 40vh; max-height: 40dvh; padding: 8px; }
+    #pm_root .pm_btn { padding: 8px 12px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-    #pm_peak { animation: none; }
-    #pm_peak::before { animation: none; }
-}
-
-/* ─── แผงควบคุม ─── */
-#pm_panel {
-    background: color-mix(in srgb, var(--SmartThemeBlurTintColor, #222) 85%, transparent);
-    border: 1px solid color-mix(in srgb, var(--SmartThemeBodyColor, #fff) 12%, transparent);
-    border-radius: 14px;
-    padding: 0;
-    overflow: hidden;
-    font-size: 0.92em;
-}
-
-#pm_panel summary {
-    cursor: pointer;
-    padding: 10px 14px;
-    font-weight: 600;
-    color: var(--SmartThemeBodyColor, #e0e0e0);
-    list-style: none;
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    user-select: none;
-    transition: background 0.15s;
-}
-
-#pm_panel summary::-webkit-details-marker { display: none; }
-#pm_panel summary::before {
-    content: "▸";
-    font-size: 0.9em;
-    transition: transform 0.2s;
-    opacity: 0.7;
-}
-
-#pm_panel[open] summary::before {
-    transform: rotate(90deg);
-}
-
-#pm_panel summary:hover {
-    background: color-mix(in srgb, var(--SmartThemeBodyColor, #fff) 8%, transparent);
-}
-
-#pm_panel .pm_body {
-    padding: 4px 14px 14px;
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-}
-
-/* ระดับความเข้มข้น */
-.pm_intensity_row {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-}
-
-.pm_intensity_row label {
-    white-space: nowrap;
-    font-size: 0.9em;
-    opacity: 0.85;
-}
-
-.pm_level {
-    flex: 1;
-    height: 6px;
-    -webkit-appearance: none;
-    appearance: none;
-    background: color-mix(in srgb, var(--SmartThemeBodyColor, #fff) 15%, transparent);
-    border-radius: 4px;
-    outline: none;
-}
-
-.pm_level::-webkit-slider-thumb {
-    -webkit-appearance: none;
-    width: 18px;
-    height: 18px;
-    border-radius: 50%;
-    background: var(--SmartThemeQuoteColor, #f06292);
-    cursor: pointer;
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--SmartThemeQuoteColor, #f06292) 30%, transparent);
-    transition: transform 0.15s;
-}
-
-.pm_level::-webkit-slider-thumb:hover {
-    transform: scale(1.15);
-}
-
-.pm_level_text {
-    min-width: 22px;
-    text-align: center;
-    font-weight: 700;
-    color: var(--SmartThemeQuoteColor, #f06292);
-}
-
-/* ปุ่มในแผง */
-.pm_row {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 8px;
-}
-
-.pm_row .menu_button {
-    margin: 0 !important;
-    justify-content: center;
-    border-radius: 10px !important;
-    padding: 9px 6px !important;
-    font-size: 0.88em !important;
-    transition: filter 0.15s, transform 0.1s;
-}
-
-.pm_row .menu_button:hover {
-    filter: brightness(1.15);
-}
-
-.pm_row .menu_button:active {
-    transform: scale(0.97);
+    #pm_sheet,
+    #pm_root.pm_open #pm_sheet { transition: none; }
+    #pm_root .pm_btn:active { transform: none; }
 }
 
 /* ─── หน้าตั้งค่า ─── */
-#pm_settings .inline-drawer-content {
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-    padding-top: 8px;
-}
-
-#pm_settings label {
-    display: block;
-    margin-bottom: 2px;
-    font-size: 0.92em;
-}
+/* ไม่กำหนด display ให้ .inline-drawer-content เพื่อให้พับ drawer ได้ตามปกติ */
+#pm_settings .inline-drawer-content > * { margin-bottom: 8px; }
+#pm_settings label { display: block; }
 
 #pm_settings .checkbox_label {
     display: flex;
     align-items: center;
     gap: 8px;
-    padding: 4px 0;
+    min-height: 44px;
+    touch-action: manipulation;
 }
 
-#pm_settings textarea.text_pole {
-    width: 100%;
-    min-height: 70px;
-    resize: vertical;
-    border-radius: 8px;
-}
-
-#pm_settings input[type="text"].text_pole {
-    width: 100%;
-    border-radius: 8px;
-}
-
-#pm_settings .pm_level {
-    margin: 4px 0 8px;
-}
-
-#pm_settings small {
-    opacity: 0.65;
-    font-size: 0.82em;
-    margin-top: -4px;
-}
-
-#pm_reset {
-    margin-top: 6px;
-    border-radius: 10px !important;
-}
+#pm_settings .text_pole { width: 100%; }
+#pm_settings textarea.text_pole { min-height: 70px; resize: vertical; }
+#pm_settings small { opacity: 0.75; }
+#pm_settings .pm_level,
+#pm_reset { min-height: 44px; touch-action: manipulation; }
