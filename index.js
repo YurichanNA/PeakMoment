@@ -385,6 +385,32 @@
           </div>`, POPUP_TYPE.TEXT);
     }
 
+    // ───────── ภาพประกอบระดับความยาก ─────────
+    const LEVEL_NOTES = {
+        normal: 'โซนกว้าง เข็มวิ่งสม่ำเสมอ',
+        hard: 'โซนแคบลง เข็มเร็วขึ้นและเปลี่ยนความเร็ว',
+        intense: 'โซนแคบสุด เข็มเร่ง-ผ่อน และสุ่มฝั่งเริ่ม',
+    };
+
+    // คืน true เมื่อผู้ใช้เลือกใช้ระดับนี้
+    async function previewLevel(chosen) {
+        const { callGenericPopup, POPUP_TYPE, POPUP_RESULT } = ctx();
+        const rows = Object.entries(LEVELS).map(([key, l]) => `
+          <div class="pm_demo ${key === chosen ? 'pm_chosen' : ''}">
+            <b>${l.label}${key === chosen ? ' ✓ ที่เลือก' : ''}</b>
+            <div class="pm_demo_bar">
+              <div class="pm_demo_zone" style="left:${50 - l.width / 2}%;width:${l.width}%"></div>
+              <div class="pm_demo_core" style="left:${50 - l.core / 2}%;width:${l.core}%"></div>
+              <div class="pm_demo_needle pm_demo_${key}" style="animation-duration:${l.sweep}ms"></div>
+            </div>
+            <small>${LEVEL_NOTES[key]}</small>
+          </div>`).join('');
+        const html = `<div class="pm_manual"><h3>ระดับความยากมินิเกม</h3>${rows}
+          <p><small>แกนสีเข้ม = PERFECT · แถบสีอ่อน = GOOD · นอกแถบ = MISS<br>ภาพนี้เป็นตัวอย่าง ในเกมตำแหน่งโซนจะย้ายไปเรื่อย ๆ</small></p></div>`;
+        const result = await callGenericPopup(html, POPUP_TYPE.CONFIRM, '', { okButton: 'ใช้ระดับนี้', cancelButton: 'ยกเลิก' });
+        return result === POPUP_RESULT.AFFIRMATIVE;
+    }
+
     // ───────── 9) UI หน้าแชท ─────────
     const stacked = (id, label, sub, cls = '', attrs = '') =>
         `<button type="button" ${id ? `id="${id}"` : ''} class="pm_btn pm_stack ${cls}" ${attrs}><span class="pm_label">${label}</span><small>${sub}</small></button>`;
@@ -647,8 +673,10 @@
             if (isCheck) sync();
             commit();
         });
-        $('#pm_settings [data-level]').on('click', function () {
-            settings.difficulty = this.dataset.level;
+        $('#pm_settings [data-level]').on('click', async function () {
+            const chosen = this.dataset.level;
+            if (!await previewLevel(chosen)) return;
+            settings.difficulty = chosen;
             stopGame();
             showLevel();
             sync();

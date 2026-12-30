@@ -398,3 +398,34 @@
 #pm_settings .pm_chips { gap: 8px; }
 #pm_settings .pm_chip { min-height: 48px; border-radius: 999px; border-color: var(--pm-line); background: transparent; }
 #pm_settings .pm_note { opacity: 0.8; line-height: 1.4; }
+
+/* ─── ภาพประกอบระดับความยาก ─── */
+.pm_demo { margin-bottom: 10px; padding: 10px 12px; border: 1px solid var(--pm-border); border-radius: 18px; }
+.pm_demo.pm_chosen { border: 3px solid var(--pm-accent); }
+.pm_demo small { display: block; line-height: 1.4; }
+.pm_demo_bar {
+    position: relative;
+    height: 24px;
+    margin: 8px 2px;
+    border: 1px solid var(--pm-border);
+    border-radius: 12px;
+    background: color-mix(in srgb, var(--pm-text) 10%, transparent);
+}
+.pm_demo_zone, .pm_demo_core, .pm_demo_needle { position: absolute; top: 0; bottom: 0; }
+.pm_demo_zone { background: color-mix(in srgb, var(--pm-accent) 35%, transparent); }
+.pm_demo_core { background: var(--pm-accent); }
+.pm_demo_needle {
+    top: -4px;
+    bottom: -4px;
+    left: 0;
+    width: 4px;
+    margin-left: -2px;
+    border-radius: 2px;
+    background: var(--pm-text);
+    animation: 1s linear infinite alternate pm_sweep;
+}
+.pm_demo_hard { animation-name: pm_sweep_uneven; }
+.pm_demo_intense { animation-timing-function: ease-in-out; }
+@keyframes pm_sweep { from { left: 0; } to { left: 100%; } }
+@keyframes pm_sweep_uneven { 0% { left: 0; } 35% { left: 55%; } 60% { left: 65%; } 100% { left: 100%; } }
+@media (prefers-reduced-motion: reduce) { .pm_demo_needle { animation: none; left: 50%; } }
